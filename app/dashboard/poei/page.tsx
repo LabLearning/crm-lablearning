@@ -51,7 +51,7 @@ export default async function PoeiPage() {
   // formation est en cours.
   const { data: agencesFt } = await supabase
     .from('agences_france_travail')
-    .select('id, nom, ville')
+    .select('id, nom, adresse, code_postal, ville, siret, tva_intra, email, telephone')
     .eq('organization_id', session.organization.id).eq('is_active', true).order('nom')
 
   const { statutAttenduPoei, blocagesPoei } = await import('@/lib/poei-statut')

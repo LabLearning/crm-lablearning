@@ -268,7 +268,7 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
   // Agences France Travail (résilient : table absente avant migration 100)
   const { data: agencesFt } = await supabase
     .from('agences_france_travail')
-    .select('id, nom, ville')
+    .select('id, nom, adresse, code_postal, ville, siret, tva_intra, email, telephone')
     .eq('organization_id', session.organization.id).eq('is_active', true).order('nom')
 
   // Signatures des certificats par les candidats (résilient : migration 109)

@@ -718,13 +718,49 @@ export async function createAgenceFtAction(formData: FormData): Promise<ActionRe
     adresse: (formData.get('adresse') as string) || null,
     code_postal: (formData.get('code_postal') as string) || null,
     ville: (formData.get('ville') as string) || null,
-    siret: (formData.get('siret') as string) || null,
+    siret: champSiret(formData),
     tva_intra: (formData.get('tva_intra') as string) || null,
     email: (formData.get('email') as string) || null,
     telephone: (formData.get('telephone') as string) || null,
     created_by: session.user.id,
   }).select().single()
   if (error) return { success: false, error: 'Impossible de créer l’agence (migration 100 appliquée ?)' }
+  return { success: true, data }
+}
+
+/** SIRET sans espaces : « 130005481 12007 » s'imprimait tel quel sur la facture */
+function champSiret(formData: FormData): string | null {
+  const v = ((formData.get('siret') as string) || '').replace(/\s+/g, '')
+  return v || null
+}
+
+/**
+ * Corrige une agence France Travail (adresse, SIRET, contact…). Les factures
+ * qui la portent relisent l'agence à chaque PDF : elles prennent la correction.
+ */
+export async function updateAgenceFtAction(agenceId: string, formData: FormData): Promise<ActionResult> {
+  const session = await getSession()
+  if (!peutGererPoei(session)) return { success: false, error: 'Accès non autorisé' }
+  if (typeof agenceId !== 'string' || !agenceId) return { success: false, error: 'Agence introuvable' }
+  const supabase = await createServiceRoleClient()
+  const nom = ((formData.get('nom') as string) || '').trim()
+  if (!nom) return { success: false, error: 'Nom de l’agence requis' }
+  const texte = (k: string) => ((formData.get(k) as string) || '').trim() || null
+  const { data, error } = await supabase.from('agences_france_travail').update({
+    nom,
+    adresse: texte('adresse'),
+    code_postal: texte('code_postal'),
+    ville: texte('ville'),
+    siret: champSiret(formData),
+    tva_intra: texte('tva_intra'),
+    email: texte('email'),
+    telephone: texte('telephone'),
+    updated_at: new Date().toISOString(),
+  }).eq('id', agenceId).eq('organization_id', session.organization.id).select().maybeSingle()
+  if (error) return { success: false, error: 'Impossible d’enregistrer l’agence' }
+  if (!data) return { success: false, error: 'Agence introuvable' }
+  await logAudit({ action: 'update', entity_type: 'agence_france_travail', entity_id: agenceId })
+  revalidatePath('/dashboard/poei', 'layout')
   return { success: true, data }
 }
 
