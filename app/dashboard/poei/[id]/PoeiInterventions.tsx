@@ -38,6 +38,8 @@ interface Props {
   interventions: Intervention[]
   formateurs: { id: string; prenom: string | null; nom: string | null; tarif_journalier?: number | null; zone_intervention?: string | null }[]
   dureeTotale: number | null
+  /** Dates du parcours : proposées pour une intervention seule */
+  periode?: { debut: string | null; fin: string | null }
 }
 
 const MISSION_META: Record<string, { label: string; cls: string; Icon: any }> = {
@@ -48,11 +50,13 @@ const MISSION_META: Record<string, { label: string; cls: string; Icon: any }> = 
 }
 
 function InterventionForm({
-  poeiId, intervention, formateurs, onDone,
+  poeiId, intervention, formateurs, periodeParDefaut, onDone,
 }: {
   poeiId: string
   intervention?: Intervention
   formateurs: Props['formateurs']
+  /** Proposées quand l'intervention couvre seule le parcours */
+  periodeParDefaut?: { debut: string | null; fin: string | null } | null
   onDone: () => void
 }) {
   const { toast } = useToast()
@@ -102,9 +106,13 @@ function InterventionForm({
         placeholder="Rechercher un formateur…"
       />
 
+      {/* Dates obligatoires : sans elles, l'intervention n'a pas de session,
+          et le formateur ni feuille d'émargement ni accès à ses stagiaires */}
       <div className="grid grid-cols-2 gap-3">
-        <Input id="date_debut" name="date_debut" type="date" label="Du" defaultValue={intervention?.date_debut || ''} />
-        <Input id="date_fin" name="date_fin" type="date" label="Au" defaultValue={intervention?.date_fin || ''} />
+        <Input id="date_debut" name="date_debut" type="date" label="Du *" required
+          defaultValue={intervention?.date_debut || periodeParDefaut?.debut || ''} error={errors.date_debut?.[0]} />
+        <Input id="date_fin" name="date_fin" type="date" label="Au *" required
+          defaultValue={intervention?.date_fin || periodeParDefaut?.fin || ''} error={errors.date_fin?.[0]} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -145,7 +153,7 @@ function InterventionForm({
   )
 }
 
-export function PoeiInterventions({ poeiId, interventions, formateurs, dureeTotale }: Props) {
+export function PoeiInterventions({ poeiId, interventions, formateurs, dureeTotale, periode }: Props) {
   const { toast } = useToast()
   const router = useRouter()
   const [addOpen, setAddOpen] = useState(false)
@@ -214,6 +222,11 @@ export function PoeiInterventions({ poeiId, interventions, formateurs, dureeTota
                     {iv.nb_heures ? <span>{iv.nb_heures} h</span> : null}
                     {iv.montant_ht ? <span>{Number(iv.montant_ht).toLocaleString('fr-FR')} €</span> : null}
                   </div>
+                  {!iv.date_debut && (
+                    <div className="text-xs text-warning-700 mt-1">
+                      Dates à renseigner : sans elles, le formateur n’a ni feuille d’émargement ni accès à ses stagiaires.
+                    </div>
+                  )}
                   {iv.mission_status === 'refused' && iv.mission_response_comment && (
                     <div className="text-xs text-rose-600 mt-1">Motif : {iv.mission_response_comment}</div>
                   )}
@@ -252,10 +265,14 @@ export function PoeiInterventions({ poeiId, interventions, formateurs, dureeTota
       </div>
 
       <Modal isOpen={addOpen} onClose={() => setAddOpen(false)} title="Ajouter une intervention" size="md">
-        <InterventionForm poeiId={poeiId} formateurs={formateurs} onDone={() => { setAddOpen(false); router.refresh() }} />
+        <InterventionForm poeiId={poeiId} formateurs={formateurs}
+          periodeParDefaut={interventions.length === 0 ? periode : null}
+          onDone={() => { setAddOpen(false); router.refresh() }} />
       </Modal>
       <Modal isOpen={!!editIv} onClose={() => setEditIv(null)} title="Modifier l'intervention" size="md">
-        {editIv && <InterventionForm poeiId={poeiId} intervention={editIv} formateurs={formateurs} onDone={() => { setEditIv(null); router.refresh() }} />}
+        {editIv && <InterventionForm poeiId={poeiId} intervention={editIv} formateurs={formateurs}
+          periodeParDefaut={interventions.length === 1 ? periode : null}
+          onDone={() => { setEditIv(null); router.refresh() }} />}
       </Modal>
     </PoeiSection>
   )

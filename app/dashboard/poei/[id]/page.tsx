@@ -638,6 +638,7 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
               contrat: Array.isArray(iv.contrat) ? iv.contrat[0] || null : iv.contrat || null,
             }))}
             formateurs={(formateursList || []) as any[]}
+            periode={{ debut: p.date_debut || null, fin: p.date_fin || null }}
             dureeTotale={p.duree_heures}
           />
         }

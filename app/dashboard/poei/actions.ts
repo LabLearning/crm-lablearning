@@ -1287,6 +1287,18 @@ export async function savePoeiEmailTemplateAction(
 // Un POEI peut être assuré par plusieurs formateurs, chacun sur une période
 // et un volume d'heures. Circuit : proposition → acceptation → contrat.
 
+/**
+ * Une intervention sans date de début n'a pas de session (lib/poei-session) :
+ * son formateur n'avait ni feuille d'émargement ni accès à ses stagiaires.
+ */
+function verifierDatesIntervention(formData: FormData): Record<string, string[]> | null {
+  const debut = str(formData, 'date_debut')
+  const fin = str(formData, 'date_fin')
+  if (!debut) return { date_debut: ['Date de début requise'] }
+  if (fin && fin < debut) return { date_fin: ['La fin précède le début'] }
+  return null
+}
+
 export async function addPoeiInterventionAction(poeiId: string, formData: FormData): Promise<ActionResult> {
   const session = await getSession()
   if (!peutGererPoei(session)) return { success: false, error: 'Accès non autorisé' }
@@ -1296,6 +1308,8 @@ export async function addPoeiInterventionAction(poeiId: string, formData: FormDa
   const libelle = str(formData, 'libelle')
   const formateur_id = str(formData, 'formateur_id')
   if (!libelle) return { success: false, errors: { libelle: ['Intitulé requis'] } }
+  const erreursDates = verifierDatesIntervention(formData)
+  if (erreursDates) return { success: false, errors: erreursDates }
 
   const { count } = await supabase.from('poei_interventions')
     .select('*', { count: 'exact', head: true }).eq('poei_id', poeiId)
@@ -1349,6 +1363,8 @@ export async function updatePoeiInterventionAction(id: string, poeiId: string, f
 
   const formateur_id = str(formData, 'formateur_id')
   const changedFormateur = !!formateur_id && formateur_id !== before?.formateur_id
+  const erreursDates = verifierDatesIntervention(formData)
+  if (erreursDates) return { success: false, errors: erreursDates }
 
   const { error } = await supabase.from('poei_interventions').update({
     formateur_id,
