@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireApiUser } from '@/lib/api-auth'
 import { ANCIENNETES_PEC, horodatageParis } from '@/lib/agefice-pec'
 import { apposerSignaturesPec, figerFormulairePec } from '@/lib/agefice-pec-pdf'
+import { coutPedagogiqueDirigeant } from '@/lib/agefice-cout'
 
 /**
  * Demande préalable de financement AGEFICE : remplit l'IMPRIMÉ OFFICIEL
@@ -146,7 +147,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   else if (d.modalite === 'distanciel_asynchrone') texte('Durée ( FOAD Asynchrone - Formation)', heures)
   else if (nbInscrits > 1) texte('Durée ( Présentiel Collectif - Formation)', heures)
   else texte('Durée ( Présentiel Individuel - Formation)', heures)
-  texte('Prix Ht (Formation)', d.cout_pedagogique ? String(d.cout_pedagogique) : (d.montant_demande ? String(d.montant_demande) : ''))
+  // Le prix de la formation, jamais le plafond AGEFICE : convention ou prix de la session à défaut
+  const prixHt = d.cout_pedagogique || await coutPedagogiqueDirigeant(supabase, orgId, d.session_id, d.client_id) || d.montant_demande
+  texte('Prix Ht (Formation)', prixHt ? String(prixHt) : '')
   coche('Form en Entreprise (Oui)')
   texte('Nom et Adresse exacte du lieu de formation', [client.raison_sociale, sess.adresse || client.adresse].filter(Boolean).join(' — '))
   texte('Code Postal (Lieu de Formation)', sess.code_postal || client.code_postal)

@@ -71,7 +71,7 @@ export function SessionAgefice({ sessionId, dossiers }: {
             </span>
           </div>
           <div className="p-5">
-            <DossierAgeficeForm dossier={d} signaturePec={(d as any).signature_pec} envoisPec={(d as any).envois_pec} />
+            <DossierAgeficeForm dossier={d} signaturePec={(d as any).signature_pec} envoisPec={(d as any).envois_pec} coutParDefaut={(d as any).cout_par_defaut} />
           </div>
         </div>
       ))}

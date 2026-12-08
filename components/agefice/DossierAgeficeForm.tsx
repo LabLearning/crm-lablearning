@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Trash2, Save, CheckSquare, Square, Mail, FileDown, Receipt, Loader2, PenLine, Check, CheckCircle2, Copy, Send as SendIcon } from '@/components/ui/icons'
 import { Button, Input, Select, Modal, useToast } from '@/components/ui'
-import { AGEFICE_STATUTS, PIECES_AVANT, PIECES_APRES } from '@/lib/agefice'
+import { AGEFICE_STATUTS, AGEFICE_MODALITES, PIECES_AVANT, PIECES_APRES, plafondDossier } from '@/lib/agefice'
 import { SignaturePecAgefice, type SignaturePec, type EnvoiPec } from './SignaturePecAgefice'
 import { majDossierAgeficeAction, cocherPieceAgeficeAction, supprimerDossierAgeficeAction, genererFactureAgeficeAction, lienSignatureAttestationAction } from '@/app/dashboard/agefice/actions'
 
@@ -52,6 +52,7 @@ export function nomClientAgefice(c: DossierAgefice['client']): string {
 }
 
 const frDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—')
+const euros = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`
 
 /**
  * Email au Point d'Accueil : on prépare destinataire + objet + corps.
@@ -81,13 +82,18 @@ function emailPointAccueil(d: DossierAgefice, phase: 'pec' | 'remboursement'): {
   return { to: d.point_accueil_email || '', objet, corps }
 }
 
-export function DossierAgeficeForm({ dossier, onDone, signaturePec, envoisPec }: {
+export function DossierAgeficeForm({ dossier, onDone, signaturePec, envoisPec, coutParDefaut }: {
   dossier: DossierAgefice
   onDone?: () => void
   /** Signature en ligne de la demande de prise en charge (migration 175) */
   signaturePec?: SignaturePec | null
   envoisPec?: EnvoiPec[]
+  /** Coût par dirigeant tiré de la convention ou du prix de la session, quand le dossier n'en a pas */
+  coutParDefaut?: number | null
 }) {
+  const tauxHoraire = (AGEFICE_MODALITES as any)[dossier.modalite]?.taux ?? AGEFICE_MODALITES.presentiel.taux
+  const plafondHoraire = dossier.duree_heures ? Math.round(dossier.duree_heures * tauxHoraire * 100) / 100 : null
+  const plafondAnnuel = plafondDossier(dossier.categorie, !!dossier.cfp_faible)
   const { toast } = useToast()
   const router = useRouter()
   const [saving, setSaving] = useState(false)
@@ -184,11 +190,21 @@ export function DossierAgeficeForm({ dossier, onDone, signaturePec, envoisPec }:
           </div>
           <SignaturePecAgefice dossierId={dossier.id} signature={signaturePec} envois={envoisPec} />
           <div className="grid grid-cols-3 gap-3">
-            <Input id="date_depot" name="date_depot" type="date" label="Déposée le" defaultValue={dossier.date_depot || ''} />
-            <Input id="montant_demande" name="montant_demande" type="number" label="Demandé (€)" defaultValue={dossier.montant_demande?.toString() || ''} />
-            <Input id="montant_accorde" name="montant_accorde" type="number" label="Accordé (€)" defaultValue={dossier.montant_accorde?.toString() || ''} />
+            <Input id="cout_pedagogique" name="cout_pedagogique" type="number" step="0.01" label="Coût de la formation HT (€)"
+              defaultValue={(dossier.cout_pedagogique ?? coutParDefaut)?.toString() || ''} />
+            <Input id="montant_demande" name="montant_demande" type="number" step="0.01" label="Demandé (€)" defaultValue={dossier.montant_demande?.toString() || ''} />
+            <Input id="montant_accorde" name="montant_accorde" type="number" step="0.01" label="Accordé (€)" defaultValue={dossier.montant_accorde?.toString() || ''} />
           </div>
-          <Input id="date_accord" name="date_accord" type="date" label="Accord reçu le" defaultValue={dossier.date_accord || ''} />
+          {plafondHoraire != null && (
+            <p className="text-[11px] text-surface-400 -mt-1">
+              Plafond AGEFICE : {dossier.duree_heures} h × {tauxHoraire} € = {euros(plafondHoraire)}, dans la limite de {euros(plafondAnnuel)} par an.
+              Le demandé ne dépasse jamais le coût de la formation.
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <Input id="date_depot" name="date_depot" type="date" label="Déposée le" defaultValue={dossier.date_depot || ''} />
+            <Input id="date_accord" name="date_accord" type="date" label="Accord reçu le" defaultValue={dossier.date_accord || ''} />
+          </div>
         </div>
 
         {/* ── Phase 2 : règlement client puis remboursement ── */}

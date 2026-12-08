@@ -20,7 +20,7 @@ export default async function AgeficeSignerPage({ params }: { params: { token: s
 
   const [{ data: dossier }, { data: orgBrut }] = await Promise.all([
     supabase.from('dossiers_agefice')
-      .select(`id, duree_heures, cout_pedagogique, date_debut_formation, date_fin_formation, point_accueil,
+      .select(`id, session_id, client_id, duree_heures, cout_pedagogique, date_debut_formation, date_fin_formation, point_accueil,
         client:client_id(raison_sociale, nom_commercial, ville),
         apprenant:apprenant_id(prenom, nom, date_naissance, numero_securite_sociale),
         formation:formation_id(intitule)`)
@@ -38,6 +38,9 @@ export default async function AgeficeSignerPage({ params }: { params: { token: s
 
   const d: any = dossier
   const apprenant = d.apprenant || {}
+  // Le prix de la formation, comme sur l'imprimé : convention ou prix de la session à défaut
+  const { coutPedagogiqueDirigeant } = await import('@/lib/agefice-cout')
+  const cout = d.cout_pedagogique ?? await coutPedagogiqueDirigeant(supabase, ligne.organization_id, d.session_id, d.client_id)
   return (
     <div className="min-h-screen bg-surface-50">
       <AgeficeSignatureClient
@@ -50,7 +53,7 @@ export default async function AgeficeSignerPage({ params }: { params: { token: s
           dirigeant: [apprenant.prenom, apprenant.nom].filter(Boolean).join(' ').trim() || null,
           formation: d.formation?.intitule || null,
           debut: d.date_debut_formation, fin: d.date_fin_formation,
-          duree: d.duree_heures, cout: d.cout_pedagogique,
+          duree: d.duree_heures, cout,
           pointAccueil: d.point_accueil,
         }}
         villeParDefaut={d.client?.ville || ''}

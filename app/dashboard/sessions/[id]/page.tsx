@@ -458,7 +458,13 @@ export default async function SessionDetailPage({ params, searchParams }: { para
         .eq('organization_id', session.organization.id).eq('entity_type', 'dossier_agefice').in('entity_id', ids)
         .order('created_at', { ascending: false }).limit(50),
     ])
-    dossiersAgefice = dossiersAgefice.map(({ signature_stagiaire_data, ...d }: any) => ({
+    // Coût par dirigeant (convention, sinon prix de la session) pour les dossiers qui n'en ont pas
+    const { coutPedagogiqueDirigeant } = await import('@/lib/agefice-cout')
+    // (dossiers en cours de constitution seulement : un dossier accordé garde ses montants)
+    const coutsDefaut = await Promise.all(dossiersAgefice.map((d: any) => d.cout_pedagogique != null || !['a_constituer', 'depose'].includes(d.statut) ? null
+      : coutPedagogiqueDirigeant(supabase, session.organization.id, sessionData.id, d.client_id)))
+    dossiersAgefice = dossiersAgefice.map(({ signature_stagiaire_data, ...d }: any, i: number) => ({
+      cout_par_defaut: coutsDefaut[i],
       ...d,
       // L'attestation signée se repère à sa date ; l'image reste côté serveur
       signature_stagiaire_data: signature_stagiaire_data ? 'signee' : null,

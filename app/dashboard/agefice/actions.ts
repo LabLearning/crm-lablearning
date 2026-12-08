@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSession } from '@/lib/auth'
 import { estimationPriseEnCharge } from '@/lib/agefice'
+import { coutPedagogiqueDirigeant } from '@/lib/agefice-cout'
 
 /**
  * Dossiers AGEFICE : circuit de prise en charge des dirigeants non salariés.
@@ -70,6 +71,10 @@ export async function majDossierAgeficeAction(id: string, formData: FormData): P
   const champsNombre = ['duree_heures', 'cout_pedagogique', 'montant_demande', 'montant_accorde', 'montant_rembourse']
   for (const c of champsNombre) if (formData.has(c)) patch[c] = nombre(formData.get(c))
   if (formData.has('cfp_faible_present')) patch.cfp_faible = formData.get('cfp_faible') === 'on'
+  // L'AGEFICE ne rembourse jamais plus que le prix payé par le dirigeant
+  if (patch.cout_pedagogique != null && patch.montant_demande != null && patch.montant_demande > patch.cout_pedagogique) {
+    return { success: false, error: `Le demandé (${patch.montant_demande} €) dépasse le coût de la formation (${patch.cout_pedagogique} €)` }
+  }
 
   const { error } = await supabase.from('dossiers_agefice').update(patch)
     .eq('id', id).eq('organization_id', session.organization.id)
@@ -128,9 +133,13 @@ export async function creerDossierDepuisSessionAction(sessionId: string): Promis
   if (!insc.length) return { success: false, error: 'Chaque inscrit de la session a déjà son dossier AGEFICE' }
 
   const dureeH = (sess as any).formation?.duree_heures || null
+  const clientId = sess.client_id || (insc[0] as any)?.apprenant?.client_id || null
+  // Le demandé suit le prix réel (convention, sinon prix de la session) :
+  // heures × 42 € n'est que le plafond AGEFICE, jamais un montant à demander
+  const cout = await coutPedagogiqueDirigeant(supabase, orgId, sess.id, clientId)
   const { error } = await supabase.from('dossiers_agefice').insert({
     organization_id: orgId,
-    client_id: sess.client_id || (insc[0] as any)?.apprenant?.client_id || null,
+    client_id: clientId,
     apprenant_id: insc[0].apprenant_id,
     formation_id: sess.formation_id,
     session_id: sess.id,
@@ -138,10 +147,12 @@ export async function creerDossierDepuisSessionAction(sessionId: string): Promis
     duree_heures: dureeH,
     date_debut_formation: sess.date_debut,
     date_fin_formation: sess.date_fin,
-    montant_demande: estimationPriseEnCharge({
-      modalite: 'presentiel', duree_heures: dureeH, cout_pedagogique: null,
+    cout_pedagogique: cout,
+    // Ni heures ni prix connus : rien à demander plutôt que le plafond annuel de 3 000 €
+    montant_demande: cout || dureeH ? estimationPriseEnCharge({
+      modalite: 'presentiel', duree_heures: dureeH, cout_pedagogique: cout,
       categorie: 'metier', cfp_faible: false,
-    }),
+    }) : null,
   })
   if (error) {
     console.error('[agefice session]', error.message)

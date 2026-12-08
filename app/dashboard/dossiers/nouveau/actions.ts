@@ -220,6 +220,9 @@ export async function creerDossierCompletAction(formData: FormData): Promise<Act
     const { data: fo } = await supabase.from('formations')
       .select('duree_heures, prix_inter').eq('id', formationId).maybeSingle()
     const dureeH = fo?.duree_heures || null
+    // Le demandé suit le prix réel de la session : heures × 42 € n'est que le plafond AGEFICE
+    const { coutPedagogiqueDirigeant } = await import('@/lib/agefice-cout')
+    const cout = await coutPedagogiqueDirigeant(supabase, orgId, sess.id, clientId)
     const { error: eAg } = await supabase.from('dossiers_agefice').insert({
       organization_id: orgId,
       client_id: clientId,
@@ -230,10 +233,11 @@ export async function creerDossierCompletAction(formData: FormData): Promise<Act
       duree_heures: dureeH,
       date_debut_formation: dateDebut,
       date_fin_formation: dateFin,
-      montant_demande: estimationPriseEnCharge({
-        modalite: 'presentiel', duree_heures: dureeH, cout_pedagogique: null,
+      cout_pedagogique: cout,
+      montant_demande: cout || dureeH ? estimationPriseEnCharge({
+        modalite: 'presentiel', duree_heures: dureeH, cout_pedagogique: cout,
         categorie: 'metier', cfp_faible: false,
-      }),
+      }) : null,
     })
     if (eAg) {
       console.error('[dossier agefice]', eAg.message)
