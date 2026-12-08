@@ -73,8 +73,22 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const doc = await PDFDocument.load(await gabarit.arrayBuffer())
   const form = doc.getForm()
 
+  // Le gabarit borne certains champs (téléphones : 10, n° de sécurité sociale :
+  // 13 sans la clé) et pdf-lib refuse un texte trop long : on le ramène au
+  // format attendu plutôt que de laisser le champ vide en silence
   const texte = (nom: string, valeur?: string | null) => {
-    try { if (valeur) form.getTextField(nom).setText(String(valeur)) } catch { /* champ absent */ }
+    if (!valeur) return
+    let champ
+    try { champ = form.getTextField(nom) } catch { return /* champ absent */ }
+    let v = String(valeur).trim()
+    const max = champ.getMaxLength()
+    if (max && v.length > max) {
+      v = v.replace(/[\s.\-]/g, '')
+      if (/^\+33\d{9}$/.test(v)) v = '0' + v.slice(3)
+      if (/curit/i.test(nom)) v = v.slice(0, 13)
+    }
+    if (max && v.length > max) { console.warn('[demande agefice] valeur trop longue pour', nom); return }
+    try { champ.setText(v) } catch (e) { console.warn('[demande agefice]', nom, (e as Error).message) }
   }
   const coche = (nom: string, oui = true) => {
     try { if (oui) form.getCheckBox(nom).check() } catch { /* champ absent */ }

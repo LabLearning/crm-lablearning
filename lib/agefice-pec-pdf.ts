@@ -1,4 +1,4 @@
-import { PDFArray, PDFDocument, PDFName, PDFRef, StandardFonts, rgb } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFDropdown, PDFName, PDFNumber, PDFRef, PDFStream, StandardFonts, rgb } from 'pdf-lib'
 
 /**
  * Fige l'imprimé : les valeurs deviennent du contenu de page, plus aucun
@@ -9,8 +9,35 @@ import { PDFArray, PDFDocument, PDFName, PDFRef, StandardFonts, rgb } from 'pdf-
  */
 export async function figerFormulairePec(doc: PDFDocument) {
   const form = doc.getForm()
+  // Une liste restée sur son invite (« Sélectionner l'option… ») s'imprimerait telle quelle : on la vide
+  for (const champ of form.getFields()) {
+    if (!(champ instanceof PDFDropdown)) continue
+    const choisi = champ.getSelected()[0]
+    if (!choisi || /^s[ée]lectionner/i.test(choisi)) champ.clear()
+  }
   form.updateFieldAppearances(await doc.embedFont(StandardFonts.Helvetica))
-  form.flatten()
+  // Les cases du gabarit sont dessinées sur 18 pt pour un emplacement de 12,8 pt :
+  // un lecteur les met à l'échelle, flatten() les pose telles quelles et elles
+  // mangent la première lettre du libellé. On cale chaque dessin sur son emplacement.
+  for (const champ of form.getFields()) {
+    for (const widget of champ.acroField.getWidgets()) {
+      const rect = widget.getRectangle()
+      const normal = widget.dict.lookupMaybe(PDFName.of('AP'), PDFDict)?.lookup(PDFName.of('N'))
+      const flux = normal instanceof PDFDict && !(normal instanceof PDFStream)
+        ? normal.values().map((v) => doc.context.lookup(v)).filter((v): v is PDFStream => v instanceof PDFStream)
+        : normal instanceof PDFStream ? [normal] : []
+      for (const f of flux) {
+        const bbox = f.dict.lookupMaybe(PDFName.of('BBox'), PDFArray)
+        if (!bbox || bbox.size() !== 4) continue
+        const [x0, y0, x1, y1] = [0, 1, 2, 3].map((i) => (bbox.lookup(i, PDFNumber)).asNumber())
+        const l = x1 - x0, h = y1 - y0
+        if (l <= 0 || h <= 0 || (Math.abs(l - rect.width) < 0.5 && Math.abs(h - rect.height) < 0.5)) continue
+        const sx = rect.width / l, sy = rect.height / h
+        f.dict.set(PDFName.of('Matrix'), doc.context.obj([sx, 0, 0, sy, -x0 * sx, -y0 * sy]))
+      }
+    }
+  }
+  form.flatten({ updateFieldAppearances: false })
   for (const page of doc.getPages()) {
     const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
     if (!annots) continue
