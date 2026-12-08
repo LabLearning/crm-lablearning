@@ -1,33 +1,63 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { PDFDocument } from 'pdf-lib'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireApiUser } from '@/lib/api-auth'
+import { ANCIENNETES_PEC, horodatageParis } from '@/lib/agefice-pec'
+import { apposerSignaturesPec, figerFormulairePec } from '@/lib/agefice-pec-pdf'
 
 /**
  * Demande préalable de financement AGEFICE : remplit l'IMPRIMÉ OFFICIEL
  * (formulaire PDF éditable 2025/2026) avec les données du dossier — le
  * dirigeant n'a plus qu'à choisir son diplôme, cocher son ancienneté et signer.
  * [id] = dossier AGEFICE.
+ *
+ * Deux accès : l'utilisateur connecté du dashboard, ou le dirigeant via
+ * `?token=` (celui de son lien de signature, migration 175). Une fois la
+ * demande signée en ligne, l'imprimé porte ses choix, sa signature et celle
+ * de l'organisme, puis il est figé (champs aplatis).
  */
 export const dynamic = 'force-dynamic'
 
 const frDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : '')
 
-export async function GET(req: Request, { params }: { params: { id: string } }) {
-  const auth = await requireApiUser()
-  if ('error' in auth) return auth.error
-
+export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const supabase = await createServiceRoleClient()
+  const token = req.nextUrl.searchParams.get('token')
+
+  let orgId: string
+  if (token) {
+    const { data: lien } = await supabase.from('agefice_signatures_pec')
+      .select('organization_id, dossier_id, token_expires_at, signed_at').eq('token', token).maybeSingle()
+    if (!lien || lien.dossier_id !== params.id) return NextResponse.json({ error: 'Lien invalide' }, { status: 404 })
+    // Une demande signée reste téléchargeable par son signataire
+    if (!lien.signed_at && lien.token_expires_at && new Date(lien.token_expires_at) < new Date()) {
+      return NextResponse.json({ error: 'Lien expiré' }, { status: 410 })
+    }
+    orgId = lien.organization_id
+  } else {
+    const auth = await requireApiUser()
+    if ('error' in auth) return auth.error
+    orgId = auth.user.organizationId
+  }
+
   const { data: d } = await supabase.from('dossiers_agefice')
     .select(`*,
       client:client_id(raison_sociale, nom_commercial, code_naf, siret, secteur_activite, forme_juridique, adresse, code_postal, ville),
       apprenant:apprenant_id(civilite, prenom, nom, date_naissance, numero_securite_sociale, telephone, email),
       formation:formation_id(intitule, categorie),
       session:session_id(date_debut, date_fin, lieu, adresse, code_postal, ville, formateur:formateurs(prenom, nom))`)
-    .eq('id', params.id).eq('organization_id', auth.user.organizationId).maybeSingle()
+    .eq('id', params.id).eq('organization_id', orgId).maybeSingle()
   if (!d) return NextResponse.json({ error: 'Dossier introuvable' }, { status: 404 })
 
-  const { data: org } = await supabase.from('organizations').select('*').eq('id', auth.user.organizationId).single()
+  const [{ data: org }, signatureLue] = await Promise.all([
+    supabase.from('organizations').select('*').eq('id', orgId).single(),
+    // Table absente avant la migration 175 : l'imprimé reste téléchargeable sans signature
+    supabase.from('agefice_signatures_pec')
+      .select('signed_at, signature_data, signataire_nom, lieu_signature, diplome, anciennete, mandat')
+      .eq('dossier_id', params.id).eq('organization_id', orgId).maybeSingle(),
+  ])
+  const signature: any = signatureLue.error ? null : signatureLue.data
+  const signee = !!(signature?.signed_at && signature?.signature_data)
 
   // Nombre d'inscrits : décide présentiel individuel vs collectif
   let nbInscrits = 1
@@ -131,15 +161,40 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   coche('Attestation de Stage')
 
   // ── Signature ──
-  texte('Lieu de Signature', org?.city || 'Montpellier')
-  texte('Date de Signature', new Date().toLocaleDateString('fr-FR'))
+  if (signee) {
+    const quand = horodatageParis(signature.signed_at)
+    // Ce que le dirigeant a complété en ligne
+    try { if (signature.diplome) form.getDropdown('Sélectionner le dernier diplôme obtenu').select(signature.diplome) } catch { /* option absente */ }
+    const anc = ANCIENNETES_PEC[signature.anciennete]
+    if (anc) coche(anc.champ)
+    coche('Mandat (Oui)', !!signature.mandat)
+    texte('Lieu de Signature', signature.lieu_signature)
+    texte('Date de Signature', quand.date)
+    await apposerSignaturesPec(doc, {
+      signature: signature.signature_data,
+      signataire: signature.signataire_nom || [stagiaire.prenom, stagiaire.nom].filter(Boolean).join(' '),
+      horodatage: `Signé électroniquement le ${quand.date} à ${quand.heure}`,
+      representant: [org?.representant_legal_prenom, org?.representant_legal_nom].filter(Boolean).join(' '),
+      qualite: org?.representant_legal_fonction || 'Représentant légal',
+      organisme: org?.legal_name || org?.name || '',
+      tampon: org?.tampon_signature_url || null,
+    })
+  } else if (!token) {
+    // Imprimé à signer à la main
+    texte('Lieu de Signature', org?.city || 'Montpellier')
+    texte('Date de Signature', new Date().toLocaleDateString('fr-FR'))
+  }
+  // Signée, la demande est figée : plus aucun champ modifiable dans le PDF
+  if (signee) await figerFormulairePec(doc)
 
   const octets = await doc.save()
-  const nomFichier = `demande-agefice-${(stagiaire.nom || 'dirigeant').toLowerCase()}.pdf`
+  const nomFichier = `demande-agefice-${(stagiaire.nom || 'dirigeant').toLowerCase()}${signee ? '-signee' : ''}.pdf`
   return new NextResponse(new Uint8Array(octets), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${nomFichier}"`,
+      // Le dirigeant lit la demande dans son navigateur ; l'équipe la télécharge
+      'Content-Disposition': `${token ? 'inline' : 'attachment'}; filename="${nomFichier}"`,
+      'Cache-Control': 'private, no-store',
     },
   })
 }

@@ -447,6 +447,25 @@ export default async function SessionDetailPage({ params, searchParams }: { para
       .eq('session_id', sessionData.id).order('created_at')
     dossiersAgefice = dAg || []
   } catch { /* table absente avant migration 143 */ }
+  // Signature en ligne de la demande de prise en charge (migration 175) et
+  // historique de ses envois : ni le jeton ni l'image de signature ne partent au navigateur
+  if (dossiersAgefice.length) {
+    const ids = dossiersAgefice.map((d: any) => d.id)
+    const [{ data: sigPec, error: eSig }, { data: envoisPec }] = await Promise.all([
+      supabase.from('agefice_signatures_pec').select('dossier_id, email, sent_at, signed_at, signataire_nom, mandat')
+        .eq('organization_id', session.organization.id).in('dossier_id', ids),
+      supabase.from('email_logs').select('id, entity_id, to_email, status, created_at, opened_at')
+        .eq('organization_id', session.organization.id).eq('entity_type', 'dossier_agefice').in('entity_id', ids)
+        .order('created_at', { ascending: false }).limit(50),
+    ])
+    dossiersAgefice = dossiersAgefice.map(({ signature_stagiaire_data, ...d }: any) => ({
+      ...d,
+      // L'attestation signée se repère à sa date ; l'image reste côté serveur
+      signature_stagiaire_data: signature_stagiaire_data ? 'signee' : null,
+      signature_pec: eSig ? null : ((sigPec || []) as any[]).find((x) => x.dossier_id === d.id) || null,
+      envois_pec: ((envoisPec || []) as any[]).filter((e) => e.entity_id === d.id),
+    }))
+  }
 
   const rentabilite = await rentabiliteP
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Trash2, Save, CheckSquare, Square, Mail, FileDown, Receipt, Loader2, PenLine, Check, CheckCircle2, Copy, Send as SendIcon } from '@/components/ui/icons'
 import { Button, Input, Select, Modal, useToast } from '@/components/ui'
 import { AGEFICE_STATUTS, PIECES_AVANT, PIECES_APRES } from '@/lib/agefice'
+import { SignaturePecAgefice, type SignaturePec, type EnvoiPec } from './SignaturePecAgefice'
 import { majDossierAgeficeAction, cocherPieceAgeficeAction, supprimerDossierAgeficeAction, genererFactureAgeficeAction, lienSignatureAttestationAction } from '@/app/dashboard/agefice/actions'
 
 /**
@@ -80,7 +81,13 @@ function emailPointAccueil(d: DossierAgefice, phase: 'pec' | 'remboursement'): {
   return { to: d.point_accueil_email || '', objet, corps }
 }
 
-export function DossierAgeficeForm({ dossier, onDone }: { dossier: DossierAgefice; onDone?: () => void }) {
+export function DossierAgeficeForm({ dossier, onDone, signaturePec, envoisPec }: {
+  dossier: DossierAgefice
+  onDone?: () => void
+  /** Signature en ligne de la demande de prise en charge (migration 175) */
+  signaturePec?: SignaturePec | null
+  envoisPec?: EnvoiPec[]
+}) {
   const { toast } = useToast()
   const router = useRouter()
   const [saving, setSaving] = useState(false)
@@ -175,15 +182,7 @@ export function DossierAgeficeForm({ dossier, onDone }: { dossier: DossierAgefic
               <Mail className="h-3.5 w-3.5" /> Préparer l&apos;email
             </button>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <a href={`/api/pdf/demande-agefice/${dossier.id}`} target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-medium rounded-xl border border-surface-200 bg-white px-3 py-2 text-surface-700 hover:border-surface-300 transition-colors">
-              <FileDown className="h-3.5 w-3.5" /> Imprimé officiel prérempli
-            </a>
-            <span className="text-[11px] text-surface-400">
-              Formulaire AGEFICE 2025/2026 rempli avec le dossier — reste : diplôme, ancienneté, signature du dirigeant.
-            </span>
-          </div>
+          <SignaturePecAgefice dossierId={dossier.id} signature={signaturePec} envois={envoisPec} />
           <div className="grid grid-cols-3 gap-3">
             <Input id="date_depot" name="date_depot" type="date" label="Déposée le" defaultValue={dossier.date_depot || ''} />
             <Input id="montant_demande" name="montant_demande" type="number" label="Demandé (€)" defaultValue={dossier.montant_demande?.toString() || ''} />
