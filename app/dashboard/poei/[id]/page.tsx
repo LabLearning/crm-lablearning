@@ -529,7 +529,7 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
         {[
           { label: 'Candidats', valeur: candidats.length, alerte: candidats.length === 0 },
           { label: 'Durée', valeur: p.duree_heures ? `${p.duree_heures} h` : '—', alerte: !p.duree_heures },
-          { label: 'Taux horaire', valeur: p.montant_horaire ? `${Number(p.montant_horaire).toLocaleString('fr-FR')} €` : '—', alerte: !p.montant_horaire },
+          { label: 'Taux horaire', valeur: p.montant_horaire ? `${Number(p.montant_horaire).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : '—', alerte: !p.montant_horaire },
           {
             label: 'Montant à facturer',
             valeur: montantDossier ? euros(montantDossier) : montantParCandidat ? euros(montantParCandidat) : '—',

@@ -378,7 +378,7 @@ export function PoeiList({ poei, previsions, clients, formations, hasPoeiCatalog
           <div>
             <div className="section-label mb-2">Financement France Travail</div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Input id="montant_horaire" name="montant_horaire" type="number" label="Taux horaire (€)" placeholder="8.00" />
+              <Input id="montant_horaire" name="montant_horaire" type="number" step="0.01" min="0" inputMode="decimal" label="Taux horaire (€)" placeholder="8,50" />
               {/* L'agence est le destinataire de la facture : elle se déclare
                   ici, pas au moment de facturer. */}
               <AgenceFtSelect

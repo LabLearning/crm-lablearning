@@ -69,7 +69,7 @@ export function PoeiEditor({ poei, clients, formations, nbCandidats = 0, finance
             defaultValue={(poei as any).agence_ft_id || ''}
             agences={agences}
           />
-          <Input id="montant_horaire" name="montant_horaire" type="number" label="Taux horaire (€)" defaultValue={poei.montant_horaire != null ? String(poei.montant_horaire) : ''} />
+          <Input id="montant_horaire" name="montant_horaire" type="number" step="0.01" min="0" inputMode="decimal" label="Taux horaire (€)" defaultValue={poei.montant_horaire != null ? String(poei.montant_horaire) : ''} />
           {/* Le montant et l'encaissement viennent des FACTURES du dossier :
               les saisir ici créait une seconde vérité qui divergeait. */}
           <div className="sm:col-span-2 flex items-end pb-1 text-sm text-surface-600">

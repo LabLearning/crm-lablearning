@@ -28,6 +28,9 @@ function str(fd: FormData, key: string): string | null {
   const v = (fd.get(key) as string) || ''
   return v.trim() || null
 }
+/** Taux horaire au centime : « 8,50 », jamais « 8,5 ». */
+const tauxFr = (t: number) => t.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 function num(fd: FormData, key: string): number | null {
   const v = (fd.get(key) as string) || ''
   if (!v.trim()) return null
@@ -650,7 +653,7 @@ export async function generateDevisPerCandidatAction(poeiId: string): Promise<Ac
       await supabase.from('devis_lignes').insert({
         devis_id: existingDevis.id,
         designation: `${formationNom} — ${nom}`,
-        description: `Formation POEI : ${duree} h × ${taux.toLocaleString('fr-FR')} €/h${mention}`,
+        description: `Formation POEI : ${duree} h × ${tauxFr(taux)} €/h${mention}`,
         quantite: duree, unite: 'heure', prix_unitaire_ht: taux, montant_ht: montantHt, position: 0,
       })
       await supabase.from('devis').update({
@@ -678,7 +681,7 @@ export async function generateDevisPerCandidatAction(poeiId: string): Promise<Ac
     await supabase.from('devis_lignes').insert({
       devis_id: devis.id,
       designation: `${formationNom} — ${nom}`,
-      description: `Formation POEI : ${duree} h × ${taux.toLocaleString('fr-FR')} €/h${mention}`,
+      description: `Formation POEI : ${duree} h × ${tauxFr(taux)} €/h${mention}`,
       quantite: duree, unite: 'heure', prix_unitaire_ht: taux, montant_ht: montantHt, position: 0,
     })
     // Totaux (TVA 0 → TTC = HT)
@@ -1097,7 +1100,7 @@ export async function generateDevisPrevisionnelPoeiAction(
 
   const ligne = {
     designation: `${formationNom}${places > 1 ? ` — ${places} places` : ''}`,
-    description: `Formation POEI : ${duree} h × ${taux.toLocaleString('fr-FR')} €/h${places > 1 ? ` × ${places} candidats` : ''}`,
+    description: `Formation POEI : ${duree} h × ${tauxFr(taux)} €/h${places > 1 ? ` × ${places} candidats` : ''}`,
     quantite: places > 1 ? places : duree,
     unite: places > 1 ? 'candidat' : 'heure',
     prix_unitaire_ht: places > 1 ? montantUnitaire : taux,
