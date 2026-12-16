@@ -294,6 +294,12 @@ export function PoeiCandidats({ poeiId, projet, interventions = [], candidats, a
       sous="Les personnes du dossier. Documents et envois ont leurs propres onglets."
       actions={
         <>
+          {candidats.length > 0 && (
+            // Nom, prénom, date de naissance et identifiant France Travail de chaque candidat
+            <a href={`/api/pdf/poei-candidats/${poeiId}`} className="btn-secondary inline-flex items-center gap-1.5 !py-1.5 !px-3 text-sm">
+              <FileDown className="h-4 w-4" /> Liste des candidats
+            </a>
+          )}
           <Button onClick={() => { setErrors({}); setMode('new'); setOpen(true) }} size="sm" icon={<UserPlus className="h-4 w-4" />}>Ajouter</Button>
         </>
       }
