@@ -277,7 +277,7 @@ export function PdfDocHeader({
       </View>
       <View style={{ flex: 1, alignItems: 'flex-end' }}>
         <Text style={shared.docTitle}>{docTitle}</Text>
-        {numero && <Text style={shared.docMeta}>Réf. {numero}</Text>}
+        {numero ? <Text style={shared.docMeta}>Réf. {numero}</Text> : null}
         {date ? <Text style={shared.docMeta}>{date}</Text> : null}
         {statut && <View style={{ marginTop: 6 }}><Text style={shared.pill}>{statut}</Text></View>}
       </View>
@@ -292,7 +292,7 @@ export function PdfDocFooter({ numero, org }: { numero: string; org?: { name?: s
   return (
     <View style={shared.footer} fixed>
       <Text style={shared.footerText}>{orgName} · {orgEmail}</Text>
-      {numero && <Text style={shared.footerText}>{numero}</Text>}
+      {numero ? <Text style={shared.footerText}>{numero}</Text> : null}
       <Text
         style={shared.footerText}
         render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`}
