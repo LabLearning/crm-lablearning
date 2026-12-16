@@ -3,7 +3,6 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { UserPlus, Search, Save, Pencil, Trash2, CheckCircle2, Users, Briefcase, FileText, Upload, Loader2, PhoneCall, Target, Send, FileDown } from '@/components/ui/icons'
-import { filtrerVivier } from '@/lib/vivier-filtre'
 import { Button, Badge, Input, Select, SearchSelectField, Modal, useToast, RowMenu, AdresseGroupe, AdresseInput, CodePostalInput, VilleInput } from '@/components/ui'
 import { formatDate, companyLabel } from '@/lib/utils'
 import {
@@ -146,15 +145,17 @@ export function VivierList({ candidats, clients, poeis, previsions = [], embedde
     return () => { actif = false }
   }, [candidats])
 
-  const filtered = useMemo(() => filtrerVivier(candidats, search, statutFilter), [candidats, search, statutFilter])
-  // Liste PDF (nom, prénom, date de naissance, n° France Travail) des candidats affichés
-  const urlListe = useMemo(() => {
-    const p = new URLSearchParams()
-    if (statutFilter) p.set('statut', statutFilter)
-    if (search.trim()) p.set('q', search.trim())
-    const qs = p.toString()
-    return `/api/pdf/vivier-candidats${qs ? `?${qs}` : ''}`
-  }, [search, statutFilter])
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return candidats.filter((c) => {
+      const matchQ = !q ||
+        `${c.prenom} ${c.nom}`.toLowerCase().includes(q) ||
+        (c.email || '').toLowerCase().includes(q) ||
+        (c.client?.raison_sociale || '').toLowerCase().includes(q)
+      const matchS = !statutFilter || c.statut === statutFilter
+      return matchQ && matchS
+    })
+  }, [candidats, search, statutFilter])
 
   const counts = useMemo(() => {
     const m: Record<string, number> = {}
@@ -206,14 +207,7 @@ export function VivierList({ candidats, clients, poeis, previsions = [], embedde
           {!embedded && <h1 className="text-2xl font-heading font-bold text-surface-900 tracking-heading">Vivier de candidats</h1>}
           <p className={`text-surface-500 text-sm ${embedded ? '' : 'mt-1'}`}>{candidats.length} candidat{candidats.length > 1 ? 's' : ''} sourcé{candidats.length > 1 ? 's' : ''} · alimente les projets POEI</p>
         </div>
-        <div className="flex items-center gap-2">
-          {filtered.length > 0 && (
-            <a href={urlListe} className="btn-secondary inline-flex items-center gap-1.5 text-sm">
-              <FileDown className="h-4 w-4" /> Liste des candidats{search.trim() || statutFilter ? ` (${filtered.length})` : ''}
-            </a>
-          )}
-          <Button onClick={() => setCreateOpen(true)} icon={<UserPlus className="h-4 w-4" />}>Nouveau candidat</Button>
-        </div>
+        <Button onClick={() => setCreateOpen(true)} icon={<UserPlus className="h-4 w-4" />}>Nouveau candidat</Button>
       </div>
 
       {/* Filtres + compteurs par statut */}
@@ -304,6 +298,7 @@ export function VivierList({ candidats, clients, poeis, previsions = [], embedde
                           icon: <Target className="h-4 w-4 text-surface-400" />,
                           onClick: () => setPositionnementCand(c),
                         },
+                        { label: 'Fiche PDF', icon: <FileDown className="h-4 w-4 text-surface-400" />, href: lienFiche(c), target: '_blank' },
                         { label: 'Modifier', icon: <Pencil className="h-4 w-4 text-surface-400" />, onClick: () => setEditCand(c) },
                         ...(!valide ? [{ label: 'Valider (→ apprenant)', icon: <CheckCircle2 className="h-4 w-4 text-emerald-500" />, onClick: () => valider(c) }] : []),
                         { label: 'Supprimer', icon: <Trash2 className="h-4 w-4" />, onClick: () => remove(c), danger: true },
@@ -373,6 +368,8 @@ function DSection({ title, children }: { title: string; children: React.ReactNod
 
 /** Adresse qui ouvre le CV d'un candidat : lien signé à la demande (app/api/vivier/cv) */
 const lienCv = (c: Candidat) => `/api/vivier/cv/${c.id}`
+/** Fiche PDF du candidat : nom, prénom, date de naissance, n° France Travail (app/api/pdf/vivier-candidat) */
+const lienFiche = (c: Candidat) => `/api/pdf/vivier-candidat/${c.id}`
 
 function CvButton({ c, onDone }: { c: Candidat; onDone: () => void }) {
   const { toast } = useToast()
@@ -500,6 +497,7 @@ function CandidatDetail({ c, etat, onEdit, onValider, onEntretien, onPositionnem
       </DSection>
 
       <div className="flex flex-wrap justify-end gap-3 pt-3 border-t border-surface-100">
+        <a href={lienFiche(c)} target="_blank" rel="noreferrer" className="btn-secondary inline-flex items-center gap-1.5 text-sm"><FileDown className="h-4 w-4" /> Fiche PDF</a>
         <Button variant="secondary" onClick={onPositionnement} icon={<Target className="h-4 w-4" />}>
           {etat?.statut === 'complete' ? 'Voir le positionnement' : etat ? 'Suivi du questionnaire' : 'Envoyer le questionnaire'}
         </Button>
