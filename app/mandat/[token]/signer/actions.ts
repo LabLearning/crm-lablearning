@@ -23,12 +23,13 @@ export async function signMandatAction(
   const supabase = await createServiceRoleClient()
   const { data: mandat } = await supabase
     .from('poei_mandats')
-    .select('id, signed_at, token_expires_at')
+    .select('*') // retire_at n'existe qu'après la migration 176
     .eq('token', token)
     .maybeSingle()
 
   if (!mandat) return { success: false, error: 'Lien invalide' }
   if (mandat.signed_at) return { success: false, error: 'Ce mandat est déjà signé' }
+  if ((mandat as any).retire_at) return { success: false, error: "Ce mandat a été retiré par l'organisme de formation" }
   if (mandat.token_expires_at && new Date(mandat.token_expires_at) < new Date()) {
     return { success: false, error: 'Ce lien a expiré' }
   }
@@ -44,6 +45,7 @@ export async function signMandatAction(
       user_agent: h.get('user-agent') || null,
     })
     .eq('id', mandat.id)
+    .is('signed_at', null) // deux clics simultanés : une seule signature
 
   if (error) { console.error('[sign mandat]', error); return { success: false, error: "Erreur lors de l'enregistrement" } }
   return { success: true }

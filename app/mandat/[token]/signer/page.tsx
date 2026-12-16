@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { MandatSignatureClient } from './MandatSignatureClient'
+import { nomResponsableMandat, qualiteMandat } from '@/lib/poei-mandat'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Signature du mandat POEI — Lab Learning' }
@@ -15,8 +16,9 @@ export default async function MandatSignerPage({ params }: { params: { token: st
 
   const { data: mandat } = await supabase
     .from('poei_mandats')
+    // '*' : les colonnes de la migration 176 (responsable, retrait) si elles existent
     .select(`
-      id, token, token_expires_at, signed_at, date_emission, email,
+      *,
       poei:poei(id, numero, date_debut, date_fin, client_id,
         formation:formation_id(intitule),
         client:client_id(raison_sociale, nom_commercial)),
@@ -26,19 +28,22 @@ export default async function MandatSignerPage({ params }: { params: { token: st
     .maybeSingle()
 
   if (!mandat) redirect('/portail/expired')
-  if (mandat.token_expires_at && new Date(mandat.token_expires_at) < new Date()) redirect('/portail/expired')
+  // Un mandat retiré (autre responsable, erreur) ne se signe plus
+  if (!mandat.signed_at && (mandat as any).retire_at) redirect('/portail/expired')
+  if (!mandat.signed_at && mandat.token_expires_at && new Date(mandat.token_expires_at) < new Date()) redirect('/portail/expired')
 
-  // Le gérant = contact référent de la fiche client, source unique.
-  let gerantNom: string | null = null
+  // Le responsable choisi à l'envoi ; sinon le contact destinataire, sinon le référent
+  let contacts: any[] = []
   const clientId = (mandat as any).poei?.client_id
   if (clientId) {
-    const { data: contacts } = await supabase
-      .from('contacts').select('prenom, nom, est_signataire, est_principal').eq('client_id', clientId)
-    const c = (contacts || []).find((x: any) => x.est_signataire)
-      || (contacts || []).find((x: any) => x.est_principal)
-      || (contacts || [])[0]
-    if (c) gerantNom = [c.prenom, c.nom].filter(Boolean).join(' ').trim() || null
+    const { data } = await supabase
+      .from('contacts').select('prenom, nom, email, est_signataire, est_principal').eq('client_id', clientId)
+    contacts = data || []
   }
+  const gerantNom = nomResponsableMandat(mandat as any, contacts)
+  const qualite = qualiteMandat(mandat as any)
+  // Ni jeton ni signature ne partent au navigateur au-delà du nécessaire
+  const { signature_data: _s, ip_address: _i, user_agent: _u, ...mandatVue } = mandat as any
 
   const { count: nbCandidats } = await supabase
     .from('poei_candidats').select('id', { count: 'exact', head: true }).eq('poei_id', (mandat as any).poei?.id)
@@ -51,7 +56,7 @@ export default async function MandatSignerPage({ params }: { params: { token: st
 
   return (
     <div className="min-h-screen bg-surface-50">
-      <MandatSignatureClient mandat={mandat as any} token={params.token} gerantNom={gerantNom} nbCandidats={nbCandidats || 0} />
+      <MandatSignatureClient mandat={mandatVue} token={params.token} gerantNom={gerantNom} qualite={qualite} nbCandidats={nbCandidats || 0} />
     </div>
   )
 }

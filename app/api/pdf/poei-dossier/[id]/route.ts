@@ -49,10 +49,16 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     .eq('id', params.id).eq('organization_id', orgId).single()
   if (!poei) return NextResponse.json({ error: 'Projet POEI introuvable' }, { status: 404 })
 
-  const { data: candidats } = await supabase
-    .from('poei_candidats')
-    .select('id, apprenant_id, apprenant:apprenants(prenom, nom)')
-    .eq('poei_id', params.id)
+  const [{ data: candidats }, { data: mandats }] = await Promise.all([
+    supabase.from('poei_candidats')
+      .select('id, apprenant_id, apprenant:apprenants(prenom, nom)')
+      .eq('poei_id', params.id),
+    // select('*') : lisible avant comme après la migration 176 (retire_at)
+    supabase.from('poei_mandats').select('*').eq('poei_id', params.id).eq('organization_id', orgId),
+  ])
+  // Tous les mandats signés qui valent (un projet peut en porter plusieurs) ;
+  // sans mandat signé, le mandat en cours comme avant
+  const mandatsSignes = ((mandats || []) as any[]).filter((m) => m.signed_at && !m.retire_at)
 
   const files: Record<string, Uint8Array> = {}
   const used = new Set<string>()
@@ -110,7 +116,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     collecter("4 - Grilles d'evaluation", grillesZipGET as any, params.id, 'Evaluations.pdf'),
     collecter('5 - Certificats de realisation', certificatsZipGET as any, params.id, 'Certificats.pdf'),
     collecter('6 - Factures', facturesZipGET as any, params.id, 'Factures.pdf'),
-    collecter('7 - Mandat', mandatGET as any, params.id, 'Mandat POEI.pdf'),
+    ...(mandatsSignes.length
+      ? mandatsSignes.map((m) => collecter('7 - Mandat', mandatGET as any, params.id, 'Mandat POEI.pdf', `?mandat=${m.id}`))
+      : [collecter('7 - Mandat', mandatGET as any, params.id, 'Mandat POEI.pdf')]),
     collecter('8 - Plannings de travail', planningsGET as any, params.id, 'Planning.pdf'),
   ])
 

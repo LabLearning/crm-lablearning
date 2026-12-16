@@ -21,7 +21,8 @@ import { PoeiInterventions } from './PoeiInterventions'
 import { PoeiShell } from './PoeiShell'
 import { PoeiPilotage } from './PoeiPilotage'
 import { PoeiDocuments } from './PoeiDocuments'
-import { PoeiMandat } from './PoeiMandat'
+import { PoeiMandat, type MandatVue } from './PoeiMandat'
+import { nomResponsableMandat, qualiteMandat, nomContact, referentClient } from '@/lib/poei-mandat'
 import { PoeiMails } from './PoeiMails'
 import { PoeiIncidents } from '@/components/poei/PoeiIncidents'
 import { ROLES_INCIDENTS_POEI } from '@/lib/rapport-france-travail'
@@ -302,10 +303,12 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
   // Le contact référent de l'entreprise : signataire de l'attestation,
   // destinataire du lien de signature. Une seule source, la fiche client.
   let referent: any = null
+  let contactsClient: any[] = []
   if (p.client_id) {
-    const { data: contactsClient } = await supabase
-      .from('contacts').select('prenom, nom, email, telephone, est_signataire, est_principal')
+    const { data } = await supabase
+      .from('contacts').select('prenom, nom, email, telephone, poste, est_signataire, est_principal')
       .eq('client_id', p.client_id)
+    contactsClient = data || []
     referent = (contactsClient || []).find((x: any) => x.est_signataire)
       || (contactsClient || []).find((x: any) => x.est_principal)
       || (contactsClient || [])[0] || null
@@ -325,15 +328,31 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
     if (!error) sigEmployeur = data
   } catch { sigEmployeur = null }
 
-  // Mandat POEI (délégation France Travail) : à faire signer, envoyé, ou
-  // signé. Résilient avant la migration 135.
-  let mandatPoei: { sent_at?: string | null; signed_at?: string | null; signataire_nom?: string | null; date_emission?: string | null } | null = null
+  // Mandats POEI (délégation France Travail) : un ou plusieurs par projet,
+  // chacun à son responsable. select('*') : résilient avant la migration 176.
+  // Ni jeton ni signature ne partent au navigateur.
+  let mandatsPoei: MandatVue[] = []
   try {
-    const { data, error } = await supabase.from('poei_mandats')
-      .select('sent_at, signed_at, signataire_nom, date_emission')
-      .eq('poei_id', params.id).eq('organization_id', session.organization.id).maybeSingle()
-    if (!error) mandatPoei = data
-  } catch { mandatPoei = null }
+    const { data, error } = await supabase.from('poei_mandats').select('*')
+      .eq('poei_id', params.id).eq('organization_id', session.organization.id)
+      .order('created_at', { ascending: true })
+    if (!error) mandatsPoei = ((data || []) as any[]).map((m) => ({
+      id: m.id,
+      email: m.email || null,
+      responsable: nomResponsableMandat(m, contactsClient),
+      qualite: qualiteMandat(m),
+      date_emission: m.date_emission || null,
+      sent_at: m.sent_at || null,
+      signed_at: m.signed_at || null,
+      signataire_nom: m.signataire_nom || null,
+      retire_at: m.retire_at || null,
+    }))
+  } catch { mandatsPoei = [] }
+  // Les contacts de l'entreprise proposés comme responsable du mandat
+  const contactsMandat = contactsClient.filter((c: any) => c.email).map((c: any) => ({
+    nom: nomContact(c) || c.email, email: c.email, poste: c.poste || null,
+    referent: c === referentClient(contactsClient, true),
+  }))
 
   // Dernier statut d'envoi d'attestation par adresse email (le plus récent gagne)
   const emailStatus: Record<string, { status: string; date: string | null }> = {}
@@ -586,7 +605,7 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
                 </div>
               </div>
             )}
-            <PoeiMandat poeiId={p.id} mandat={mandatPoei} />
+            <PoeiMandat poeiId={p.id} mandats={mandatsPoei} contacts={contactsMandat} />
             <PoeiDocuments
               poeiId={p.id}
               candidats={candidatsDocs}

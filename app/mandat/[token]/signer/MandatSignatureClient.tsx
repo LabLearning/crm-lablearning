@@ -9,10 +9,12 @@ import { cadreSigne, MESSAGE_SIGNATURE_VIDE } from '@/lib/signature-encre'
 
 /** Signature du mandat POEI par le gérant — même construction que la
  *  signature des certificats : résumé, lecture du PDF, cadre de signature. */
-export function MandatSignatureClient({ mandat, token, gerantNom, nbCandidats }: {
+export function MandatSignatureClient({ mandat, token, gerantNom, qualite = 'gérant', nbCandidats }: {
   mandat: any
   token: string
   gerantNom: string | null
+  /** Qualité du responsable choisi à l'envoi (gérant, président…) */
+  qualite?: string
   nbCandidats: number
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -95,7 +97,7 @@ export function MandatSignatureClient({ mandat, token, gerantNom, nbCandidats }:
         </div>
         <h1 className="text-2xl font-heading font-bold text-surface-900 mt-3">Mandat POEI</h1>
         <p className="text-surface-500 mt-1 text-sm">
-          En qualité de gérant de l&apos;entreprise, lisez le mandat puis signez dans le cadre ci-dessous.
+          En qualité de {qualite} de l&apos;entreprise, lisez le mandat puis signez dans le cadre ci-dessous.
         </p>
       </div>
 
@@ -120,7 +122,7 @@ export function MandatSignatureClient({ mandat, token, gerantNom, nbCandidats }:
       </div>
 
       <div className="card p-5">
-        <label className="block text-sm font-medium text-surface-700 mb-1">Nom et prénom du gérant</label>
+        <label className="block text-sm font-medium text-surface-700 mb-1">Nom et prénom du signataire</label>
         <input className="input-base mb-4" value={nom} onChange={(e) => setNom(e.target.value)} />
 
         <div className="flex items-center justify-between mb-2">

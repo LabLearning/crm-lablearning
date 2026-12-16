@@ -13,12 +13,14 @@ import { PdfSectionTitle, PdfDocHeader, PdfDocFooter, shared, SURFACE_200, SURFA
  * valeur inventée. La signature du gérant vient du lien de signature
  * électronique ; le tampon de l'OF est celui de l'organisation.
  */
-export function MandatPoeiPDF({ org, poei, client, gerantNom, candidats, dateEmission, signature }: {
+export function MandatPoeiPDF({ org, poei, client, gerantNom, gerantQualite, candidats, dateEmission, signature }: {
   org: any
   poei: any
   client: any
-  /** Nom du gérant / représentant de l'entreprise (contact référent de la fiche client). */
+  /** Nom du responsable qui signe pour l'entreprise (choisi à l'envoi du mandat). */
   gerantNom: string | null
+  /** Sa qualité (président, directeur général…). Absente : « gérant », texte d'origine. */
+  gerantQualite?: string | null
   candidats: { prenom: string; nom: string }[]
   /** Date portée sur le mandat (date d'émission, pas celle du clic). */
   dateEmission: string | null
@@ -68,7 +70,10 @@ export function MandatPoeiPDF({ org, poei, client, gerantNom, candidats, dateEmi
         <View style={{ marginBottom: 8 }}>
           <PdfSectionTitle>Entre les soussignés</PdfSectionTitle>
           <P>
-            {`${clientNom}, représentée par son gérant ${gerantNom || '............'}, dûment habilité à cet effet, demeurant en cette qualité : ${clientAdresse || '............'}, ${immatriculation}.`}
+            {/* Gérant : la phrase d'origine, à l'identique (mandats déjà signés) */}
+            {!gerantQualite || /^g[ée]rant$/i.test(gerantQualite.trim())
+              ? `${clientNom}, représentée par son gérant ${gerantNom || '............'}, dûment habilité à cet effet, demeurant en cette qualité : ${clientAdresse || '............'}, ${immatriculation}.`
+              : `${clientNom}, représentée par ${gerantNom || '............'}, en qualité de ${gerantQualite.trim()}, dûment habilité à cet effet, demeurant en cette qualité : ${clientAdresse || '............'}, ${immatriculation}.`}
           </P>
           <P gras>Ci-après l&apos;employeur mandant,</P>
           <P>
@@ -168,7 +173,7 @@ export function MandatPoeiPDF({ org, poei, client, gerantNom, candidats, dateEmi
           <View style={{ flex: 1, borderWidth: 0.7, borderColor: SURFACE_200, borderRadius: 6, padding: 10, minHeight: 120 }}>
             <Text style={{ fontSize: 8, fontWeight: 700, color: SURFACE_900, marginBottom: 2 }}>Pour l&apos;employeur mandant,</Text>
             <Text style={{ fontSize: 8, color: SURFACE_700, marginBottom: 6 }}>
-              {`${clientNom}${gerantNom ? ` — ${gerantNom}` : ''}`}
+              {`${clientNom}${gerantNom ? ` — ${gerantNom}` : ''}${gerantNom && gerantQualite && !/^g[ée]rant$/i.test(gerantQualite.trim()) ? `, ${gerantQualite.trim()}` : ''}`}
             </Text>
             <Text style={{ fontSize: 7.5, color: SURFACE_400, marginBottom: 4 }}>Signature :</Text>
             {signature?.data ? (
