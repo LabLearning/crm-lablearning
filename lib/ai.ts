@@ -8,7 +8,7 @@ interface AIResponse {
   truncated?: boolean
 }
 
-async function callClaude(
+export async function callClaude(
   systemPrompt: string,
   userPrompt: string,
   maxTokens = 4096,

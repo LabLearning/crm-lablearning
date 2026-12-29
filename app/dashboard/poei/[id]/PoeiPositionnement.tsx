@@ -3,10 +3,12 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, Modal, useToast } from '@/components/ui'
-import { Target, Download, Send, Users, Check, Clock, Copy, Eye, Link2 } from '@/components/ui/icons'
+import { Target, Download, Send, Users, Check, Clock, Copy, Eye, Link2, PhoneCall } from '@/components/ui/icons'
 import { PoeiSection } from './PoeiSection'
 import { ReponsesPositionnement } from '../ReponsesPositionnement'
 import { SEUIL_REUSSITE, evaluerPositionnement, questionnaire as questionnaireDe, type CodeQuestionnaire, type Reponses } from '@/lib/poei-positionnement'
+import { CompteRenduTel } from './CompteRenduTel'
+import type { CompteRenduTel as CrTel } from '@/lib/compte-rendu-tel'
 import { envoyerPositionnementAction, lienPositionnementAction } from '../positionnement-actions'
 
 export interface PositionnementCandidat {
@@ -24,6 +26,8 @@ export interface PositionnementCandidat {
   completeLe: string | null
   /** Tests rendus avant celui-ci */
   precedents: { maitrise: number | null; heures: number | null; completeLe: string | null }[]
+  /** Compte rendu de l'entretien téléphonique, dicté par l'organisme */
+  compteRenduTel: CrTel | null
 }
 
 interface Props {
@@ -32,6 +36,8 @@ interface Props {
   /** Questionnaire du concept du parcours : tacos (Chamas Tacos, New School Tacos) ou générique */
   questionnaire: CodeQuestionnaire
   candidats: PositionnementCandidat[]
+  /** Nom de l'utilisateur, proposé comme auteur de l'appel ; vide si son rôle ne permet pas les comptes rendus */
+  auteurCompteRendu: string | null
 }
 
 const fr = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : null)
@@ -41,7 +47,7 @@ const fr = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : 
  * son concept, et l'écart au référentiel de compétences justifie le volume
  * d'heures auprès de France Travail.
  */
-export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candidats }: Props) {
+export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candidats, auteurCompteRendu }: Props) {
   const router = useRouter()
   const { toast } = useToast()
   const [envoiOuvert, setEnvoiOuvert] = useState(false)
@@ -49,6 +55,7 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
   const [envoi, setEnvoi] = useState(false)
   const [detail, setDetail] = useState<PositionnementCandidat | null>(null)
 
+  const [appel, setAppel] = useState<PositionnementCandidat | null>(null)
   const [lien, setLien] = useState<{ nom: string; url: string } | null>(null)
   const [lienEnCours, setLienEnCours] = useState<string | null>(null)
 
@@ -179,7 +186,7 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
                 </div>
               )}
               {/* Sur téléphone, badge et actions forment une rangée sous le nom */}
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
               <span className={`shrink-0 text-[11px] font-semibold px-2 py-1 rounded-md ${
                 c.statut === 'complete' ? 'bg-emerald-50 text-emerald-700'
                   : c.statut === 'envoye' ? 'bg-amber-50 text-amber-700' : 'bg-surface-100 text-surface-500'}`}>
@@ -188,6 +195,11 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
               </span>
               <Button size="sm" variant="secondary" onClick={() => ouvrirLien(c)} isLoading={lienEnCours === c.candidatId}
                 icon={<Link2 className="h-4 w-4" />}>Lien</Button>
+              {auteurCompteRendu && (
+                <Button size="sm" variant="secondary" onClick={() => setAppel(c)}
+                  title={c.compteRenduTel?.enregistreLe ? 'Voir le compte rendu téléphonique' : 'Dicter le compte rendu téléphonique'}
+                  icon={c.compteRenduTel?.enregistreLe ? <Check className="h-4 w-4 text-emerald-600" /> : <PhoneCall className="h-4 w-4" />}>Appel</Button>
+              )}
               {c.statut === 'complete' && (
                 <>
                   <Button size="sm" variant="secondary" onClick={() => setDetail(c)} className="ml-auto sm:ml-0">Voir</Button>
@@ -236,6 +248,11 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
           </div>
         </div>
       </Modal>
+
+      {appel && auteurCompteRendu && (
+        <CompteRenduTel key={appel.candidatId} candidatId={appel.candidatId} nom={appel.nom} initial={appel.compteRenduTel}
+          auteur={auteurCompteRendu} onClose={() => setAppel(null)} />
+      )}
 
       {/* Lien personnel */}
       <Modal isOpen={!!lien} onClose={() => setLien(null)} size="md"

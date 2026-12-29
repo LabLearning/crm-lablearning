@@ -12,6 +12,7 @@ import { PoeiEditor } from './PoeiEditor'
 import { PoeiCandidats } from './PoeiCandidats'
 import { peutGererVivier } from '@/lib/vivier-acces'
 import { PoeiPositionnement, type PositionnementCandidat } from './PoeiPositionnement'
+import { ROLES_CR_TEL } from '@/lib/compte-rendu-tel'
 import { PoeiFacturation } from './PoeiFacturation'
 import { PoeiEvaluations } from './PoeiEvaluations'
 import { SIGNATURE_BILAN, appreciationsPourClient, construireBilanFt } from '@/lib/poei-bilan-ft'
@@ -37,6 +38,7 @@ import { rentabiliteSession, MESSAGE_RENTABILITE_INDISPONIBLE } from '@/lib/rent
 import { SessionRentabilite } from '@/app/dashboard/sessions/[id]/SessionRentabilite'
 import { montantTotalPoei } from '@/lib/poei-candidat'
 
+export const maxDuration = 120 // transcription des dictées
 export const dynamic = 'force-dynamic'
 
 export default async function PoeiDetailPage({ params }: { params: { id: string } }) {
@@ -429,6 +431,13 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
       .eq('poei_id', params.id).eq('organization_id', session.organization.id)
     positionnements = data || []
   }
+  // Comptes rendus téléphoniques : lus à part, la colonne n'existe qu'après la migration 177
+  const comptesRendusTel = new Map<string, any>()
+  if (ROLES_CR_TEL.includes(session.user.role)) {
+    const { data } = await supabase.from('poei_candidats')
+      .select('id, compte_rendu_tel').eq('poei_id', params.id).eq('organization_id', session.organization.id)
+    for (const x of (data || []) as any[]) if (x.compte_rendu_tel) comptesRendusTel.set(x.id, x.compte_rendu_tel)
+  }
   const baseLien = process.env.NEXT_PUBLIC_APP_URL || 'https://crm.lab-learning.fr'
   const parCandidat = new Map(positionnements.map((x: any) => [x.candidat_id, x]))
   // Questionnaire du concept (tacos ou générique) ; un candidat qui a déjà répondu garde le sien
@@ -449,6 +458,7 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
       heures: p2?.heures_preconisees != null ? Number(p2.heures_preconisees) : null,
       completeLe: p2?.complete_le || null,
       precedents: passagesPrecedents(p2?.resultats).map((x) => ({ maitrise: x.maitrise, heures: x.heures, completeLe: x.completeLe })),
+      compteRenduTel: comptesRendusTel.get(c.id) || null,
     }
   })
 
@@ -648,6 +658,7 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
             dureeParcours={p.duree_heures ? Number(p.duree_heures) : null}
             questionnaire={questionnaireParcours.code}
             candidats={candidatsPositionnement}
+            auteurCompteRendu={ROLES_CR_TEL.includes(session.user.role) ? `${session.user.first_name || ''} ${session.user.last_name || ''}`.trim() || session.user.email : null}
           />
         }
         interventions={
