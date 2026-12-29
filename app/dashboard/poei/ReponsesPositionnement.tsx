@@ -48,6 +48,25 @@ export function ReponsesPositionnement({ questionnaire, reponses, resultat }: {
           </div>
         )
       })}
+      {!!questionnaire.ouvertes?.length && (
+        <div className="rounded-xl border border-surface-200 overflow-hidden">
+          <div className="px-3.5 py-2.5 bg-surface-50 border-b border-surface-100">
+            <div className="text-sm font-semibold text-surface-900">Situations à expliquer</div>
+            <div className="text-xs text-surface-500">À lire par le formateur, hors note</div>
+          </div>
+          <div className="divide-y divide-surface-100">
+            {questionnaire.ouvertes.map((q) => (
+              <div key={q.code} className="px-3.5 py-2.5">
+                <div className="text-sm text-surface-800">{q.intitule}</div>
+                <div className="text-sm mt-1.5 text-surface-900 whitespace-pre-wrap break-words">
+                  {reponses[q.code] ? `« ${reponses[q.code]} »` : 'Sans réponse'}
+                </div>
+                <div className="text-xs text-surface-500 mt-1.5">À retrouver : {q.attendu}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

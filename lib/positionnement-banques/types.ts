@@ -23,6 +23,18 @@ export interface Question {
   source?: string
 }
 
+/**
+ * Une situation à expliquer par écrit. Elle n'entre pas dans la note : le
+ * formateur la lit et la reprend avec le candidat.
+ */
+export interface QuestionOuverte {
+  code: string
+  domaine: string
+  intitule: string
+  /** Ce que le formateur doit retrouver, jamais montré au candidat. */
+  attendu: string
+}
+
 export interface Domaine {
   code: string
   libelle: string
@@ -49,6 +61,8 @@ export interface Questionnaire {
   dureeMinutes: number
   domaines: Domaine[]
   questions: Question[]
+  /** Situations à expliquer, posées après les questions à choix. */
+  ouvertes?: QuestionOuverte[]
 }
 
 /** Ce que l'écran du candidat reçoit : ni la bonne réponse, ni l'explication. */
@@ -56,7 +70,9 @@ export interface QuestionPublique {
   code: string
   domaine: string
   intitule: string
+  /** Vide pour une situation à expliquer. */
   choix: string[]
+  ouverte?: boolean
 }
 
 export interface DomainePublic {

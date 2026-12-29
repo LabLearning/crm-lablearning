@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { dureeEnLettres, type DomainePublic, type QuestionPublique, type Reponses } from '@/lib/poei-positionnement'
+import { LONGUEUR_REPONSE_OUVERTE, dureeEnLettres, type DomainePublic, type QuestionPublique, type Reponses } from '@/lib/poei-positionnement'
 import { repondrePositionnementAction } from './actions'
 import { corrigerApercuAction, type CorrectionApercu } from '../apercu/actions'
 import {
@@ -132,6 +132,7 @@ export function PositionnementClient({ token, prenom, employeur, orgNom, orgLogo
   const mouvementReduitRef = useRef(false)
 
   const total = questions.length
+  const nbOuvertes = questions.filter((x) => x.ouverte).length
   const q = questions[index]
   const numDomaine = Math.max(0, domaines.findIndex((d) => d.code === q?.domaine))
   const domaine = domaines[numDomaine]
@@ -195,7 +196,7 @@ export function PositionnementClient({ token, prenom, employeur, orgNom, orgLogo
     setEtape('question')
   }
 
-  function choisir(choix: number) {
+  function choisir(choix: number | string) {
     if (!q || envoi || selection !== null) return
     const suite: Reponses = { ...reponses, [q.code]: choix }
     setReponses(suite)
@@ -214,7 +215,7 @@ export function PositionnementClient({ token, prenom, employeur, orgNom, orgLogo
       }
     }
 
-    if (mouvementReduitRef.current) {
+    if (typeof choix === 'string' || mouvementReduitRef.current) {
       avancer()
       return
     }
@@ -309,7 +310,7 @@ export function PositionnementClient({ token, prenom, employeur, orgNom, orgLogo
           </p>
 
           <ul className="pos-in-up pos-delay-3 motion-reduce:animate-none mt-7 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <Repere icone={ListChecks} titre={`${total} questions`} detail="Une seule réponse à chaque fois" />
+            <Repere icone={ListChecks} titre={`${total} questions`} detail={nbOuvertes ? `${total - nbOuvertes} à choix, ${nbOuvertes} à expliquer` : 'Une seule réponse à chaque fois'} />
             <Repere icone={Clock} titre={majuscule(duree)} detail="Sur votre téléphone, où vous voulez" />
             <Repere icone={HelpCircle} titre="Pas un examen" detail="Aucune conséquence sur votre entrée" />
           </ul>
@@ -526,6 +527,23 @@ export function PositionnementClient({ token, prenom, employeur, orgNom, orgLogo
             {q.intitule}
           </h2>
 
+          {q.ouverte ? (
+            <form className="mt-6" onSubmit={(e) => { e.preventDefault(); const t = String(preselection ?? '').trim(); if (t) choisir(t) }}>
+              <textarea
+                value={String(preselection ?? '')}
+                onChange={(e) => setReponses((r) => ({ ...r, [q.code]: e.target.value }))}
+                maxLength={LONGUEUR_REPONSE_OUVERTE}
+                rows={7}
+                aria-label="Votre réponse"
+                placeholder="Expliquez ce que vous faites, dans l'ordre."
+                className={`${FOCUS} w-full rounded-2xl border border-surface-200 bg-white px-4 py-3.5 text-[16px] leading-relaxed text-surface-900 shadow-xs placeholder:text-surface-400`}
+              />
+              <button type="submit" disabled={envoi || !String(preselection ?? '').trim()} className={`${BTN_MINT} mt-4 w-full`}>
+                {derniere ? 'Terminer' : 'Continuer'}
+                <ArrowRight size={20} strokeWidth={2} />
+              </button>
+            </form>
+          ) : (
           <div
             className="mt-6 space-y-3 [--pos-survol-bord:theme(colors.brand.300)] [--pos-survol-fond:theme(colors.brand.50/40%)] [--pos-survol-lettre:theme(colors.brand.100)] [--pos-survol-encre:theme(colors.brand.600)]"
             role="group"
@@ -567,9 +585,12 @@ export function PositionnementClient({ token, prenom, employeur, orgNom, orgLogo
               )
             })}
           </div>
+          )}
 
           <p className="mt-6 text-center text-[12px] leading-relaxed text-surface-400">
-            {preselection !== null && preselection !== undefined && selection === null
+            {q.ouverte
+              ? 'Si vous ne savez pas, écrivez « je ne sais pas ».'
+              : preselection !== null && preselection !== undefined && selection === null
               ? 'Votre réponse est conservée. Touchez une autre pilule pour la changer.'
               : 'Une seule réponse. En cas de doute, choisissez ce que vous feriez vraiment.'}
           </p>

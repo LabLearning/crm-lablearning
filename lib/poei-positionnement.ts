@@ -21,12 +21,12 @@
  * descendre sous les planchers (hygiène, évaluation finale).
  */
 
-import type { CodeQuestionnaire, Domaine, DomainePublic, Question, QuestionPublique, Questionnaire } from './positionnement-banques/types'
+import type { CodeQuestionnaire, Domaine, DomainePublic, Question, QuestionOuverte, QuestionPublique, Questionnaire } from './positionnement-banques/types'
 import { QUESTIONNAIRE_TACOS } from './positionnement-banques/tacos'
 import { QUESTIONNAIRE_TACOS_SECOND } from './positionnement-banques/tacos-second'
 import { QUESTIONNAIRE_GENERIQUE } from './positionnement-banques/generique'
 
-export type { CodeQuestionnaire, Domaine, DomainePublic, Question, QuestionPublique, Questionnaire }
+export type { CodeQuestionnaire, Domaine, DomainePublic, Question, QuestionOuverte, QuestionPublique, Questionnaire }
 
 /** Durée retenue quand le parcours n'en renseigne pas. */
 export const DUREE_PARCOURS_REFERENCE = 140
@@ -104,12 +104,19 @@ export function questionnaireSecondPassage(premier: Questionnaire): Questionnair
 /** Ce que l'écran du candidat reçoit : ni bonne réponse, ni explication, ni source. */
 export function versionPublique(q: Questionnaire): { questions: QuestionPublique[]; domaines: DomainePublic[] } {
   return {
-    questions: q.questions.map(({ code, domaine, intitule, choix }) => ({ code, domaine, intitule, choix })),
+    questions: [
+      ...q.questions.map(({ code, domaine, intitule, choix }) => ({ code, domaine, intitule, choix })),
+      ...(q.ouvertes || []).map(({ code, domaine, intitule }) => ({ code, domaine, intitule, choix: [], ouverte: true })),
+    ],
     domaines: q.domaines.map(({ code, libelle, objectif }) => ({ code, libelle, objectif })),
   }
 }
 
-export type Reponses = Record<string, number | null | undefined>
+/** Index du choix, ou texte pour une situation à expliquer. */
+export type Reponses = Record<string, number | string | null | undefined>
+
+/** Longueur maximale d'une réponse écrite. */
+export const LONGUEUR_REPONSE_OUVERTE = 2000
 
 export interface ResultatDomaine {
   code: string
@@ -181,7 +188,7 @@ function niveauDe(maitrise: number): { cle: ResultatPositionnement['niveau']; li
 }
 
 /** Vrai si la réponse donnée est la bonne. */
-export function estJuste(question: Question, reponse: number | null | undefined): boolean {
+export function estJuste(question: Question, reponse: number | string | null | undefined): boolean {
   return reponse !== null && reponse !== undefined && Number(reponse) === question.correct
 }
 
@@ -193,6 +200,10 @@ export function nettoyerReponses(q: Questionnaire, reponses: Reponses): Reponses
     if (v === null || v === undefined) continue
     const n = Number(v)
     if (Number.isInteger(n) && n >= 0 && n < question.choix.length) propres[question.code] = n
+  }
+  for (const question of q.ouvertes || []) {
+    const texte = String(reponses?.[question.code] ?? '').trim().slice(0, LONGUEUR_REPONSE_OUVERTE)
+    if (texte) propres[question.code] = texte
   }
   return propres
 }
@@ -277,6 +288,6 @@ export function syntheseFranceTravail(r: ResultatPositionnement): string {
 
 /** Durée annoncée au candidat, en toutes lettres pour l'e-mail et l'accueil. */
 export function dureeEnLettres(minutes: number): string {
-  const mots: Record<number, string> = { 5: 'cinq', 10: 'dix', 15: 'quinze', 20: 'vingt', 25: 'vingt-cinq', 30: 'trente' }
+  const mots: Record<number, string> = { 5: 'cinq', 10: 'dix', 15: 'quinze', 20: 'vingt', 25: 'vingt-cinq', 30: 'trente', 35: 'trente-cinq' }
   return `${mots[minutes] || minutes} minutes`
 }

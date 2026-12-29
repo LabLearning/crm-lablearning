@@ -4,6 +4,7 @@ import {
   PdfSectionTitle, PdfDocHeader, PdfDocFooter, shared,
   BRAND_GREEN, BRAND_LIGHT, SURFACE_50, SURFACE_200, SURFACE_400, SURFACE_500, SURFACE_700, SURFACE_900,
 } from './components'
+import { textePdf } from './texte-pdf'
 import { estJuste, evaluerPositionnement, questionnaire as questionnaireDe, type CodeQuestionnaire, type Reponses } from '@/lib/poei-positionnement'
 
 export interface CandidatPositionne {
@@ -151,7 +152,7 @@ export function PositionnementPoeiPDF({ org, poei, employeur, candidats, numero 
             <View style={shared.section} break>
               <PdfSectionTitle>Détail des réponses du candidat</PdfSectionTitle>
               <Text style={{ fontSize: 8, color: SURFACE_700, lineHeight: 1.55, marginBottom: 8 }}>
-                {`${q.questions.length} situations de travail, réparties sur les ${enLettres(q.domaines.length)} domaines du référentiel${q.code === 'tacos' ? ', une par compétence' : ''}. Le candidat a répondu lui-même le ${jour(c.realiseLe)}. Chaque réponse juste atteste d'un acquis, chaque réponse fausse ouvre un besoin de formation.`}
+                {`${q.questions.length} situations de travail à choix, réparties sur les ${enLettres(q.domaines.length)} domaines du référentiel${q.code === 'tacos' ? ', une par compétence' : ''}. Le candidat a répondu lui-même le ${jour(c.realiseLe)}. Chaque réponse juste atteste d'un acquis, chaque réponse fausse ouvre un besoin de formation.`}
               </Text>
               {q.domaines.map((d) => {
                 const dom = r.domaines.find((x) => x.code === d.code)
@@ -207,6 +208,23 @@ export function PositionnementPoeiPDF({ org, poei, employeur, candidats, numero 
                 )
               })}
             </View>
+
+            {q.ouvertes?.length ? (
+              <View style={shared.section}>
+                <PdfSectionTitle>Situations expliquées par le candidat</PdfSectionTitle>
+                <Text style={{ fontSize: 8, color: SURFACE_700, lineHeight: 1.55, marginBottom: 8 }}>
+                  Ces réponses écrites sont lues par le formateur et reprises avec le candidat. Elles n&apos;entrent pas dans la note.
+                </Text>
+                {q.ouvertes.map((question) => (
+                  <View key={question.code} style={{ marginBottom: 8, paddingHorizontal: 9 }}>
+                    <Text style={{ fontSize: 8, color: SURFACE_900 }} minPresenceAhead={30}>{question.intitule}</Text>
+                    <Text style={{ fontSize: 8, color: SURFACE_700, lineHeight: 1.5, marginTop: 2.5 }}>
+                      {c.reponses[question.code] ? `Réponse : ${textePdf(String(c.reponses[question.code]))}` : 'Sans réponse'}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
 
             {c.commentaire ? (
               <View style={shared.section} wrap={false}>
