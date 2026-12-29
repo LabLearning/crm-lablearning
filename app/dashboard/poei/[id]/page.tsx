@@ -432,7 +432,7 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
   const baseLien = process.env.NEXT_PUBLIC_APP_URL || 'https://crm.lab-learning.fr'
   const parCandidat = new Map(positionnements.map((x: any) => [x.candidat_id, x]))
   // Questionnaire du concept (tacos ou générique) ; un candidat qui a déjà répondu garde le sien
-  const { questionnairePourParcours, questionnaireDuPositionnement } = await import('@/lib/poei-positionnement')
+  const { questionnairePourParcours, questionnaireDuPositionnement, passagesPrecedents } = await import('@/lib/poei-positionnement')
   const questionnaireParcours = questionnairePourParcours({ formation: (p as any).formation?.intitule, entreprise: companyLabel(p.client) })
   const candidatsPositionnement: PositionnementCandidat[] = candidats.map((c: any) => {
     const p2: any = parCandidat.get(c.id)
@@ -448,6 +448,7 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
       maitrise: p2?.maitrise_globale != null ? Number(p2.maitrise_globale) : null,
       heures: p2?.heures_preconisees != null ? Number(p2.heures_preconisees) : null,
       completeLe: p2?.complete_le || null,
+      precedents: passagesPrecedents(p2?.resultats).map((x) => ({ maitrise: x.maitrise, heures: x.heures, completeLe: x.completeLe })),
     }
   })
 

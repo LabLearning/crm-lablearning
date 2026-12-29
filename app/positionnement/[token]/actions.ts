@@ -1,7 +1,7 @@
 'use server'
 
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { evaluerPositionnement, nettoyerReponses, questionnairePourParcours, type Reponses } from '@/lib/poei-positionnement'
+import { evaluerPositionnement, nettoyerReponses, passagesPrecedents, questionnaireDuPositionnement, questionnairePourParcours, type Reponses } from '@/lib/poei-positionnement'
 
 export interface ResultatEnvoi {
   success: boolean
@@ -21,23 +21,25 @@ export async function repondrePositionnementAction(token: string, reponses: Repo
 
   const { data: pos } = await supabase
     .from('poei_positionnements')
-    .select('id, statut, poei:poei_id(duree_heures, formation:formations(intitule), client:client_id(raison_sociale, nom_commercial))')
+    .select('id, statut, resultats, poei:poei_id(duree_heures, formation:formations(intitule), client:client_id(raison_sociale, nom_commercial))')
     .eq('token', token).maybeSingle()
   if (!pos) return { success: false, error: 'Questionnaire introuvable' }
   if (pos.statut === 'complete') return { success: false, error: 'Ce questionnaire a déjà été rendu' }
 
   const poei: any = (pos as any).poei
-  const q = questionnairePourParcours({
+  // Second passage : le questionnaire est déjà désigné dans les résultats
+  const precedents = passagesPrecedents((pos as any).resultats)
+  const q = questionnaireDuPositionnement((pos as any).resultats, null, questionnairePourParcours({
     formation: poei?.formation?.intitule,
     entreprise: poei?.client?.nom_commercial || poei?.client?.raison_sociale,
-  })
+  }))
   const propres = nettoyerReponses(q, reponses)
   if (Object.keys(propres).length === 0) return { success: false, error: 'Répondez à au moins une question' }
 
   const resultat = evaluerPositionnement(propres, q, poei?.duree_heures)
   const { error } = await supabase.from('poei_positionnements').update({
     reponses: propres,
-    resultats: resultat,
+    resultats: precedents.length ? { ...resultat, precedents } : resultat,
     note: resultat.note,
     maitrise_globale: resultat.maitriseGlobale,
     heures_preconisees: resultat.heuresPreconisees,
@@ -47,7 +49,7 @@ export async function repondrePositionnementAction(token: string, reponses: Repo
     complete_le: new Date().toISOString(),
     realise_le: new Date().toISOString().slice(0, 10),
     updated_at: new Date().toISOString(),
-  }).eq('id', pos.id)
+  }).eq('id', pos.id).eq('statut', 'envoye')
   if (error) {
     console.error('[positionnement réponse]', error)
     return { success: false, error: 'Enregistrement impossible, réessayez' }

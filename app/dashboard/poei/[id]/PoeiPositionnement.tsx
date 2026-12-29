@@ -3,11 +3,11 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, Modal, useToast } from '@/components/ui'
-import { Target, Download, Send, Users, Check, Clock, RefreshCw, Copy, Eye } from '@/components/ui/icons'
+import { Target, Download, Send, Users, Check, Clock, Copy, Eye, Link2 } from '@/components/ui/icons'
 import { PoeiSection } from './PoeiSection'
 import { ReponsesPositionnement } from '../ReponsesPositionnement'
 import { SEUIL_REUSSITE, evaluerPositionnement, questionnaire as questionnaireDe, type CodeQuestionnaire, type Reponses } from '@/lib/poei-positionnement'
-import { envoyerPositionnementAction, reinitialiserPositionnementAction } from '../positionnement-actions'
+import { envoyerPositionnementAction, lienPositionnementAction } from '../positionnement-actions'
 
 export interface PositionnementCandidat {
   /** Questionnaire auquel le candidat répond ou a répondu */
@@ -22,6 +22,8 @@ export interface PositionnementCandidat {
   maitrise: number | null
   heures: number | null
   completeLe: string | null
+  /** Tests rendus avant celui-ci */
+  precedents: { maitrise: number | null; heures: number | null; completeLe: string | null }[]
 }
 
 interface Props {
@@ -46,6 +48,9 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
   const [selection, setSelection] = useState<string[]>([])
   const [envoi, setEnvoi] = useState(false)
   const [detail, setDetail] = useState<PositionnementCandidat | null>(null)
+
+  const [lien, setLien] = useState<{ nom: string; url: string } | null>(null)
+  const [lienEnCours, setLienEnCours] = useState<string | null>(null)
 
   const repondus = candidats.filter((c) => c.statut === 'complete')
   const enAttente = candidats.filter((c) => c.statut === 'envoye')
@@ -73,16 +78,20 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
     } else toast('error', r.error || 'Erreur')
   }
 
-  async function reinitialiser(c: PositionnementCandidat) {
-    if (!confirm(`Effacer les réponses de ${c.nom} et lui renvoyer le questionnaire ?`)) return
-    const r = await reinitialiserPositionnementAction(poeiId, c.candidatId)
-    if (r.success) { toast('success', 'Questionnaire réinitialisé'); router.refresh() }
+  /** Lien personnel à transmettre soi-même : rien n'est envoyé au candidat */
+  async function ouvrirLien(c: PositionnementCandidat) {
+    const deja = c.statut === 'complete'
+    if (deja && !confirm(`${c.nom} a déjà répondu. Lui faire repasser le test avec de nouvelles questions ?\n\nSon premier résultat reste archivé dans sa fiche. Aucun mail n'est envoyé.`)) return
+    setLienEnCours(c.candidatId)
+    const r = await lienPositionnementAction(poeiId, c.candidatId, deja)
+    setLienEnCours(null)
+    if (r.success && r.data) { setLien({ nom: c.nom, url: r.data.lien }); router.refresh() }
     else toast('error', r.error || 'Erreur')
   }
 
-  function copier(lien: string) {
-    navigator.clipboard?.writeText(lien)
-    toast('success', 'Lien copié')
+  async function copier(url: string) {
+    try { await navigator.clipboard.writeText(url); toast('success', 'Lien copié') }
+    catch { toast('error', 'Copie impossible, sélectionnez le lien') }
   }
 
   const qParcours = questionnaireDe(questionnaire)
@@ -155,6 +164,11 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
                       ? `En attente de réponse${c.email ? ` · ${c.email}` : ' · pas d’email en fiche, transmettez le lien'}`
                       : 'Questionnaire pas encore envoyé'}
                 </div>
+                {c.precedents.map((p, i) => (
+                  <div key={i} className="text-xs text-surface-400 break-words sm:truncate">
+                    Passage précédent{fr(p.completeLe) ? ` du ${fr(p.completeLe)}` : ''} : {String(p.maitrise ?? '').replace('.', ',')} %, {String(p.heures ?? '').replace('.', ',')} h justifiées
+                  </div>
+                ))}
               </div>
               {c.statut === 'complete' && c.maitrise != null && (
                 <div className="hidden sm:block w-28 shrink-0">
@@ -172,12 +186,8 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
                 {c.statut === 'complete' ? <Check className="h-3 w-3 inline -mt-0.5" /> : c.statut === 'envoye' ? <Clock className="h-3 w-3 inline -mt-0.5" /> : null}
                 {' '}{c.statut === 'complete' ? 'Répondu' : c.statut === 'envoye' ? 'Envoyé' : 'À envoyer'}
               </span>
-              {c.statut === 'envoye' && c.lien && (
-                <button onClick={() => copier(c.lien!)} title="Copier le lien du candidat"
-                  className="h-10 w-10 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-surface-400 hover:text-surface-700 hover:bg-surface-100 shrink-0">
-                  <Copy className="h-4 w-4" />
-                </button>
-              )}
+              <Button size="sm" variant="secondary" onClick={() => ouvrirLien(c)} isLoading={lienEnCours === c.candidatId}
+                icon={<Link2 className="h-4 w-4" />}>Lien</Button>
               {c.statut === 'complete' && (
                 <>
                   <Button size="sm" variant="secondary" onClick={() => setDetail(c)} className="ml-auto sm:ml-0">Voir</Button>
@@ -185,10 +195,6 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
                     title="Fiche de positionnement" className="h-10 w-10 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-surface-400 hover:text-surface-700 hover:bg-surface-100 shrink-0">
                     <Download className="h-4 w-4" />
                   </a>
-                  <button onClick={() => reinitialiser(c)} title="Effacer et renvoyer"
-                    className="h-10 w-10 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-lg text-surface-400 hover:text-danger-600 hover:bg-surface-100 shrink-0">
-                    <RefreshCw className="h-4 w-4" />
-                  </button>
                 </>
               )}
               </div>
@@ -227,6 +233,18 @@ export function PoeiPositionnement({ poeiId, dureeParcours, questionnaire, candi
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={() => setEnvoiOuvert(false)}>Annuler</Button>
             <Button onClick={envoyer} isLoading={envoi} icon={<Send className="h-4 w-4" />}>Envoyer</Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Lien personnel */}
+      <Modal isOpen={!!lien} onClose={() => setLien(null)} size="md"
+        title={`Lien de ${lien?.nom || ''}`}
+        description="Lien personnel, à transmettre à ce candidat seulement. Aucun mail n'a été envoyé.">
+        <div className="space-y-3">
+          <input readOnly value={lien?.url || ''} onFocus={(e) => e.target.select()} className="input-base w-full" aria-label="Lien du questionnaire" />
+          <div className="flex justify-end">
+            <Button onClick={() => lien && copier(lien.url)} icon={<Copy className="h-4 w-4" />}>Copier le lien</Button>
           </div>
         </div>
       </Modal>

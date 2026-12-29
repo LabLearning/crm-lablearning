@@ -37,7 +37,7 @@ export interface Domaine {
   objectif: string
 }
 
-export type CodeQuestionnaire = 'tacos' | 'generique'
+export type CodeQuestionnaire = 'tacos' | 'tacos_second' | 'generique'
 
 export interface Questionnaire {
   code: CodeQuestionnaire

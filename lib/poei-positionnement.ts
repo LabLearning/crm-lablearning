@@ -23,6 +23,7 @@
 
 import type { CodeQuestionnaire, Domaine, DomainePublic, Question, QuestionPublique, Questionnaire } from './positionnement-banques/types'
 import { QUESTIONNAIRE_TACOS } from './positionnement-banques/tacos'
+import { QUESTIONNAIRE_TACOS_SECOND } from './positionnement-banques/tacos-second'
 import { QUESTIONNAIRE_GENERIQUE } from './positionnement-banques/generique'
 
 export type { CodeQuestionnaire, Domaine, DomainePublic, Question, QuestionPublique, Questionnaire }
@@ -35,6 +36,7 @@ export const SEUIL_REUSSITE = 80
 
 export const QUESTIONNAIRES: Record<CodeQuestionnaire, Questionnaire> = {
   tacos: QUESTIONNAIRE_TACOS,
+  tacos_second: QUESTIONNAIRE_TACOS_SECOND,
   generique: QUESTIONNAIRE_GENERIQUE,
 }
 
@@ -76,6 +78,27 @@ export function questionnaireDuPositionnement(
     }
   }
   return parcours
+}
+
+/** Un test déjà rendu, gardé quand on le fait repasser. */
+export interface PassagePrecedent {
+  reponses: Reponses
+  resultats: unknown
+  note: number | null
+  maitrise: number | null
+  heures: number | null
+  realiseLe: string | null
+  completeLe: string | null
+}
+
+/** Passages précédents, rangés dans les résultats du positionnement en cours. */
+export function passagesPrecedents(resultats: any): PassagePrecedent[] {
+  return Array.isArray(resultats?.precedents) ? resultats.precedents : []
+}
+
+/** Questionnaire servi quand un candidat repasse le test : d'autres questions s'il en existe. */
+export function questionnaireSecondPassage(premier: Questionnaire): Questionnaire {
+  return premier.code === 'tacos' ? QUESTIONNAIRE_TACOS_SECOND : premier
 }
 
 /** Ce que l'écran du candidat reçoit : ni bonne réponse, ni explication, ni source. */

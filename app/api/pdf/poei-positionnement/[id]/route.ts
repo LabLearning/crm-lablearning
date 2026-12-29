@@ -4,7 +4,7 @@ import { renderToBuffer } from '@react-pdf/renderer'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireApiUser } from '@/lib/api-auth'
 import { PositionnementPoeiPDF, type CandidatPositionne } from '@/lib/pdf/positionnement-poei-pdf'
-import { questionnaireDuPositionnement, questionnairePourParcours } from '@/lib/poei-positionnement'
+import { passagesPrecedents, questionnaireDuPositionnement, questionnairePourParcours } from '@/lib/poei-positionnement'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +35,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   let q = supabase.from('poei_positionnements')
     .select('candidat_id, reponses, resultats, realise_le, commentaire')
     .eq('poei_id', params.id).eq('organization_id', orgId)
+    // Un test pas encore rendu n'a pas de résultat à présenter
+    .eq('statut', 'complete')
   if (candidatId) q = q.eq('candidat_id', candidatId)
   if (vivierId) q = q.eq('vivier_candidat_id', vivierId)
   const { data: positions, error } = await q
@@ -76,6 +78,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         questionnaire: questionnaireDuPositionnement(p.resultats, p.reponses, questionnaireParcours).code,
         realiseLe: p.realise_le || null,
         commentaire: p.commentaire || null,
+        precedents: passagesPrecedents(p.resultats).map((x) => ({ note: x.note, maitrise: x.maitrise, heures: x.heures, realiseLe: x.realiseLe })),
       }
     })
     .filter((x): x is CandidatPositionne => !!x)

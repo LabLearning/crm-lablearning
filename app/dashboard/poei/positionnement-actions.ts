@@ -6,7 +6,7 @@ import { getSession } from '@/lib/auth'
 import { logAudit } from '@/lib/audit'
 import type { ActionResult } from '@/lib/types'
 import { sendDocumentEmail } from '@/lib/email'
-import { questionnairePourParcours } from '@/lib/poei-positionnement'
+import { passagesPrecedents, questionnaireDuPositionnement, questionnairePourParcours, questionnaireSecondPassage } from '@/lib/poei-positionnement'
 import { contenuMailPositionnement, enveloppePositionnement, lienPositionnement } from '@/lib/positionnement-mail'
 
 const MESSAGE_MIGRATION = 'Appliquez la migration 152 pour envoyer les questionnaires de positionnement.'
@@ -59,7 +59,7 @@ export async function envoyerPositionnementAction(
     const nom = `${c.apprenant.prenom || ''} ${c.apprenant.nom || ''}`.trim() || 'Candidat'
 
     const { data: deja, error: eLecture } = await supabase
-      .from('poei_positionnements').select('id, token, statut')
+      .from('poei_positionnements').select('id, token, statut, resultats')
       .eq('candidat_id', c.id).maybeSingle()
     if (eLecture && tableAbsente(eLecture)) return { success: false, error: MESSAGE_MIGRATION }
     // Déjà répondu : on ne renvoie pas, les réponses seraient perdues
@@ -93,7 +93,7 @@ export async function envoyerPositionnementAction(
       to: c.apprenant.email,
       ...enveloppePositionnement(orgRow),
       recipientName: nom,
-      ...contenuMailPositionnement(questionnaire, employeurPoei, lien),
+      ...contenuMailPositionnement(questionnaireDuPositionnement((deja as any)?.resultats, null, questionnaire), employeurPoei, lien),
       organizationId: orgId,
       entityType: 'poei_candidat',
       entityId: c.id,
@@ -107,22 +107,64 @@ export async function envoyerPositionnementAction(
 }
 
 /**
- * Efface les réponses d'un candidat et lui renvoie le questionnaire.
+ * Lien personnel d'un candidat, à transmettre soi-même : aucun mail ne part.
  *
- * Sert quand un candidat a répondu à côté, ou pour un autre que lui : ses
- * réponses ne sont plus exploitables, il repart d'un lien neuf.
+ * Avec « repasser », un candidat qui a déjà répondu repasse le test sur la même
+ * ligne, avec d'autres questions. Son premier test (réponses, note, heures,
+ * date) est gardé dans resultats.precedents : il a pu être transmis à France
+ * Travail et ne s'efface jamais.
  */
-export async function reinitialiserPositionnementAction(poeiId: string, candidatId: string): Promise<ActionResult> {
+export async function lienPositionnementAction(
+  poeiId: string, candidatId: string, repasser = false,
+): Promise<ActionResult<{ lien: string }>> {
   const session = await getSession()
   if (!canManage(session.user.role)) return { success: false, error: 'Accès non autorisé' }
   const supabase = await createServiceRoleClient()
-  const { error } = await supabase.from('poei_positionnements').delete()
-    .eq('candidat_id', candidatId).eq('poei_id', poeiId).eq('organization_id', session.organization.id)
-  if (error) {
-    if (tableAbsente(error)) return { success: false, error: MESSAGE_MIGRATION }
-    return { success: false, error: 'Suppression impossible' }
+  const orgId = session.organization.id
+
+  const { data: candidat } = await supabase.from('poei_candidats')
+    .select('id, statut, poei:poei_id(formation:formations(intitule), client:client_id(raison_sociale, nom_commercial))')
+    .eq('id', candidatId).eq('poei_id', poeiId).eq('organization_id', orgId).maybeSingle()
+  if (!candidat) return { success: false, error: 'Candidat introuvable' }
+  if (candidat.statut === 'abandonne') return { success: false, error: 'Ce candidat a abandonné le parcours' }
+
+  const { data: pos, error } = await supabase.from('poei_positionnements').select('*')
+    .eq('candidat_id', candidatId).eq('organization_id', orgId).maybeSingle()
+  if (error) return { success: false, error: tableAbsente(error) ? MESSAGE_MIGRATION : 'Lecture impossible' }
+
+  if (!pos) {
+    const { data: cree, error: e } = await supabase.from('poei_positionnements').insert({
+      organization_id: orgId, poei_id: poeiId, candidat_id: candidatId,
+      statut: 'envoye', envoye_le: new Date().toISOString(),
+    }).select('token').single()
+    if (e || !cree) return { success: false, error: 'Création du lien impossible' }
+    revalidatePath(`/dashboard/poei/${poeiId}`)
+    return { success: true, data: { lien: lienPublic(cree.token) } }
   }
-  const renvoi = await envoyerPositionnementAction(poeiId, [candidatId])
+  if (pos.statut !== 'complete') return { success: true, data: { lien: lienPublic(pos.token) } }
+  if (!repasser) return { success: false, error: 'Ce candidat a déjà répondu' }
+
+  const poei: any = (candidat as any).poei
+  const parcours = questionnairePourParcours({
+    formation: poei?.formation?.intitule,
+    entreprise: poei?.client?.nom_commercial || poei?.client?.raison_sociale,
+  })
+  const suivant = questionnaireSecondPassage(questionnaireDuPositionnement(pos.resultats, pos.reponses, parcours))
+  const { precedents: _, ...resultats } = (pos.resultats || {}) as any
+  const precedents = [...passagesPrecedents(pos.resultats), {
+    reponses: pos.reponses, resultats, note: pos.note, maitrise: pos.maitrise_globale,
+    heures: pos.heures_preconisees, realiseLe: pos.realise_le, completeLe: pos.complete_le,
+  }]
+  const { data: maj, error: eMaj } = await supabase.from('poei_positionnements').update({
+    statut: 'envoye', envoye_le: new Date().toISOString(), complete_le: null, realise_le: null,
+    reponses: {}, resultats: { questionnaire: suivant.code, precedents },
+    note: null, maitrise_globale: null, heures_preconisees: null, heures_referentiel: null, niveau: null,
+  }).eq('id', pos.id).eq('statut', 'complete').select('token').maybeSingle()
+  if (eMaj || !maj) {
+    console.error('[positionnement repasser]', eMaj)
+    return { success: false, error: 'Mise à jour impossible' }
+  }
+  await logAudit({ action: 'repasser_positionnement', entity_type: 'poei', entity_id: poeiId, details: { candidat_id: candidatId, passage: precedents.length + 1 } })
   revalidatePath(`/dashboard/poei/${poeiId}`)
-  return renvoi.success ? { success: true } : renvoi
+  return { success: true, data: { lien: lienPublic(maj.token) } }
 }

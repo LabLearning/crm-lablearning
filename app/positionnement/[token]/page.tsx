@@ -1,5 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { questionnairePourParcours, versionPublique } from '@/lib/poei-positionnement'
+import { questionnaireDuPositionnement, questionnairePourParcours, versionPublique } from '@/lib/poei-positionnement'
 import { resolveEmailLogoUrl } from '@/lib/pdf/org-logo'
 import { PositionnementClient, PositionnementCadre } from './PositionnementClient'
 
@@ -58,7 +58,8 @@ export default async function PositionnementPage({ params }: { params: { token: 
 
   // Le questionnaire du concept (tacos ou générique), sans les bonnes réponses :
   // elles ne quittent jamais le serveur
-  const q = questionnairePourParcours({ formation: poei?.formation?.intitule, entreprise: employeur })
+  const q = questionnaireDuPositionnement((pos as any).resultats, null,
+    questionnairePourParcours({ formation: poei?.formation?.intitule, entreprise: employeur }))
   const { questions, domaines } = versionPublique(q)
 
   return (

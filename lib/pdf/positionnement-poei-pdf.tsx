@@ -16,6 +16,8 @@ export interface CandidatPositionne {
   questionnaire: CodeQuestionnaire
   realiseLe: string | null
   commentaire: string | null
+  /** Tests rendus avant celui-ci, quand le candidat a repassé le positionnement */
+  precedents: { note: number | null; maitrise: number | null; heures: number | null; realiseLe: string | null }[]
 }
 
 export interface PositionnementPdfProps {
@@ -222,6 +224,11 @@ export function PositionnementPoeiPDF({ org, poei, employeur, candidats, numero 
                     ? `Le questionnaire, renseigné par ${c.prenom} ${String(c.nom).toUpperCase()}, obtient ${String(r.note).replace('.', ',')} sur 20, soit ${pct(r.maitriseGlobale)} de bonnes réponses. L'écart constaté couvre l'intégralité des ${dureeParcours} heures du parcours.`
                     : `Le questionnaire, renseigné par ${c.prenom} ${String(c.nom).toUpperCase()}, obtient ${String(r.note).replace('.', ',')} sur 20, soit ${pct(r.maitriseGlobale)} de bonnes réponses. Le seuil de ${r.seuil} % est atteint : l'écart restant justifie ${heures(r.heuresPreconisees)} de formation sur les ${dureeParcours} heures du parcours.`}
               </Text>
+              {(c.precedents || []).map((p, k) => (
+                <Text key={k} style={{ fontSize: 8, color: SURFACE_700, lineHeight: 1.6, marginTop: 6 }}>
+                  {`Le candidat a repassé le positionnement. Test précédent, rendu le ${jour(p.realiseLe)} : ${String(p.note ?? '').replace('.', ',')} sur 20, ${pct(Number(p.maitrise ?? 0))} de bonnes réponses, ${heures(Number(p.heures ?? 0))} justifiées. Il est conservé au dossier.`}
+                </Text>
+              ))}
               <Text style={{ fontSize: 8, color: SURFACE_700, lineHeight: 1.6, marginTop: 6 }}>
                 Le parcours est individualisé à partir de ce positionnement : les domaines les moins maîtrisés
                 concentrent le temps de formation, les acquis sont consolidés en situation de travail.
