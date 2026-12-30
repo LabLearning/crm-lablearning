@@ -7,29 +7,34 @@ import { getSession } from '@/lib/auth'
 import { logAudit } from '@/lib/audit'
 import type { ActionResult } from '@/lib/types'
 import { ROLES_CR_TEL, nettoyerRubriques, type CompteRenduTel, type RubriquesCrTel } from '@/lib/compte-rendu-tel'
+import { sourceCompteRendu } from '@/lib/compte-rendu-tel-source'
 import { rangerCompteRenduTel, transcrireDictee } from '@/lib/ai-compte-rendu-tel'
 
 const BUCKET = 'documents'
 const TAILLE_MAX = 25 * 1024 * 1024
 const EXTENSIONS = ['webm', 'mp4', 'm4a', 'mp3', 'wav', 'ogg']
 
-/** Candidat de l'organisation et rôle vérifiés : commun à toutes les actions. */
+/** Rôle et candidat vérifiés : `candidatId` vient du vivier ou d'une POEI, le compte rendu est le même. */
 async function charger(candidatId: string) {
   const session = await getSession()
   if (!ROLES_CR_TEL.includes(session.user.role)) return { error: 'Accès non autorisé' as string }
   const supabase = await createServiceRoleClient()
-  const { data, error } = await supabase.from('poei_candidats')
-    .select('id, poei_id, compte_rendu_tel')
-    .eq('id', candidatId).eq('organization_id', session.organization.id).maybeSingle()
-  if (error) {
-    return { error: ['42703', 'PGRST204'].includes(String(error.code)) ? 'Appliquez la migration 177 pour utiliser le compte rendu téléphonique.' : 'Lecture impossible' }
-  }
-  if (!data) return { error: 'Candidat introuvable' }
+  const r = await sourceCompteRendu(supabase, session.organization.id, candidatId)
+  if ('error' in r) return { error: r.error }
+  const { source } = r
   return {
-    session, supabase, poeiId: data.poei_id as string,
-    cr: (data.compte_rendu_tel || {}) as CompteRenduTel,
-    dossier: `comptes-rendus-tel/${session.organization.id}/${candidatId}/`,
+    session, supabase, source,
+    cr: (source.cr || {}) as CompteRenduTel,
+    dossier: `comptes-rendus-tel/${session.organization.id}/${source.id}/`,
+    ecrire: (cr: CompteRenduTel) => supabase.from(source.table).update({ compte_rendu_tel: cr })
+      .eq('id', source.id).eq('organization_id', session.organization.id),
   }
+}
+
+function rafraichir(poeiId: string | null) {
+  revalidatePath('/dashboard/poei')
+  revalidatePath('/dashboard/vivier')
+  if (poeiId) revalidatePath(`/dashboard/poei/${poeiId}`)
 }
 
 /** Adresse d'envoi direct de l'audio vers le stockage privé (sans la limite de taille des actions). */
@@ -56,11 +61,9 @@ export async function transcrireDicteeAction(candidatId: string, path: string): 
   const r = await transcrireDictee(audio, path.split('/').pop()!)
   if (!r.success) return { success: false, error: r.error }
 
-  const { error } = await c.supabase.from('poei_candidats').update({
-    compte_rendu_tel: { ...c.cr, dictees: [...(c.cr.dictees || []), { path, texte: r.texte, le: new Date().toISOString() }] },
-  }).eq('id', candidatId)
+  const { error } = await c.ecrire({ ...c.cr, dictees: [...(c.cr.dictees || []), { path, texte: r.texte, le: new Date().toISOString() }] })
   if (error) { console.error('[compte rendu tel]', error); return { success: false, error: 'Enregistrement impossible' } }
-  revalidatePath(`/dashboard/poei/${c.poeiId}`)
+  rafraichir(c.source.poeiId)
   return { success: true, data: { texte: r.texte } }
 }
 
@@ -95,9 +98,9 @@ export async function enregistrerCrTelAction(candidatId: string, v: {
     enregistreLe: new Date().toISOString(),
     enregistrePar: `${c.session.user.first_name || ''} ${c.session.user.last_name || ''}`.trim() || null,
   }
-  const { error } = await c.supabase.from('poei_candidats').update({ compte_rendu_tel: cr }).eq('id', candidatId)
+  const { error } = await c.ecrire(cr)
   if (error) { console.error('[compte rendu tel]', error); return { success: false, error: 'Enregistrement impossible' } }
-  await logAudit({ action: 'compte_rendu_telephonique', entity_type: 'poei', entity_id: c.poeiId, details: { candidat_id: candidatId } })
-  revalidatePath(`/dashboard/poei/${c.poeiId}`)
+  await logAudit({ action: 'compte_rendu_telephonique', entity_type: c.source.table === 'candidats_vivier' ? 'candidat_vivier' : 'poei', entity_id: c.source.table === 'candidats_vivier' ? c.source.id : c.source.poeiId!, details: { candidat_id: c.source.id, poei_id: c.source.poeiId } })
+  rafraichir(c.source.poeiId)
   return { success: true }
 }

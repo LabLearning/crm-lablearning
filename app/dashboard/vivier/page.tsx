@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { VivierList } from './VivierList'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 120 // transcription des dictées du vivier
 
 export default async function VivierPage() {
   const session = await getSession()

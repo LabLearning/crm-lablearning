@@ -7,14 +7,15 @@ import { RUBRIQUES_CR_TEL, type CompteRenduTel } from '../compte-rendu-tel'
 const jour = (d?: string | null) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString('fr-FR') : '')
 
 /** Compte rendu de l'entretien téléphonique mené par l'organisme avec un candidat POEI. */
-export function CompteRenduTelPDF({ org, candidat, poei, employeur, cr }: {
+export function CompteRenduTelPDF({ org, candidat, poei, poste, employeur, cr }: {
   org: any
   candidat: { prenom: string; nom: string; identifiantFt: string | null }
-  poei: { numero: string | null; poste_vise: string | null; date_debut: string | null; date_fin: string | null; duree_heures: number | null }
+  poei: { numero: string | null; poste_vise: string | null; date_debut: string | null; date_fin: string | null; duree_heures: number | null } | null
+  poste: string | null
   employeur: string | null
   cr: CompteRenduTel
 }) {
-  const numero = `CRT-${poei.numero || 'POEI'}`
+  const numero = poei?.numero ? `CRT-${poei.numero}` : `CRT-${String(cr.date || '').replace(/-/g, '')}`
   const L = ({ l, v }: { l: string; v: string | null }) => v
     ? <View style={shared.row}><Text style={shared.label}>{l}</Text><Text style={shared.value}>{textePdf(v)}</Text></View> : null
   return (
@@ -22,12 +23,12 @@ export function CompteRenduTelPDF({ org, candidat, poei, employeur, cr }: {
       <Page size="A4" style={shared.page}>
         <PdfDocHeader docTitle="Compte rendu téléphonique" numero={numero} date={jour(cr.date)} org={org} />
         <View style={shared.section}>
-          <PdfSectionTitle>Candidat et parcours visé</PdfSectionTitle>
+          <PdfSectionTitle>{poei ? 'Candidat et parcours visé' : 'Candidat'}</PdfSectionTitle>
           <L l="Candidat :" v={`${candidat.prenom} ${candidat.nom.toUpperCase()}`.trim()} />
           <L l="Identifiant France Travail :" v={candidat.identifiantFt} />
-          <L l="Poste visé :" v={poei.poste_vise || 'Équipier polyvalent en restauration rapide'} />
+          <L l="Poste visé :" v={poste} />
           <L l="Employeur :" v={employeur} />
-          <L l="Parcours POEI :" v={[poei.numero, poei.duree_heures ? `${String(poei.duree_heures).replace('.', ',')} heures` : null, poei.date_debut && poei.date_fin ? `du ${jour(poei.date_debut)} au ${jour(poei.date_fin)}` : null].filter(Boolean).join(', ')} />
+          <L l="Parcours POEI :" v={!poei ? null : [poei.numero, poei.duree_heures ? `${String(poei.duree_heures).replace('.', ',')} heures` : null, poei.date_debut && poei.date_fin ? `du ${jour(poei.date_debut)} au ${jour(poei.date_fin)}` : null].filter(Boolean).join(', ')} />
         </View>
         <View style={shared.section}>
           <PdfSectionTitle>Entretien téléphonique</PdfSectionTitle>

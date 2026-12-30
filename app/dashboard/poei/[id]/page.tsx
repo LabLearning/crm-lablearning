@@ -431,13 +431,10 @@ export default async function PoeiDetailPage({ params }: { params: { id: string 
       .eq('poei_id', params.id).eq('organization_id', session.organization.id)
     positionnements = data || []
   }
-  // Comptes rendus téléphoniques : lus à part, la colonne n'existe qu'après la migration 177
-  const comptesRendusTel = new Map<string, any>()
-  if (ROLES_CR_TEL.includes(session.user.role)) {
-    const { data } = await supabase.from('poei_candidats')
-      .select('id, compte_rendu_tel').eq('poei_id', params.id).eq('organization_id', session.organization.id)
-    for (const x of (data || []) as any[]) if (x.compte_rendu_tel) comptesRendusTel.set(x.id, x.compte_rendu_tel)
-  }
+  // Comptes rendus téléphoniques : ceux des fiches du vivier, qui suivent le candidat
+  const comptesRendusTel = ROLES_CR_TEL.includes(session.user.role)
+    ? await (await import('@/lib/compte-rendu-tel-source')).comptesRendusPoei(supabase, session.organization.id, params.id)
+    : new Map<string, any>()
   const baseLien = process.env.NEXT_PUBLIC_APP_URL || 'https://crm.lab-learning.fr'
   const parCandidat = new Map(positionnements.map((x: any) => [x.candidat_id, x]))
   // Questionnaire du concept (tacos ou générique) ; un candidat qui a déjà répondu garde le sien

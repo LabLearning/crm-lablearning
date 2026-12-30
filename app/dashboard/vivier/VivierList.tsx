@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { UserPlus, Search, Save, Pencil, Trash2, CheckCircle2, Users, Briefcase, FileText, Upload, Loader2, PhoneCall, Target, Send, FileDown } from '@/components/ui/icons'
+import { UserPlus, Search, Save, Pencil, Trash2, CheckCircle2, Users, Briefcase, FileText, Upload, Loader2, PhoneCall, Target, Send, FileDown, Mic } from '@/components/ui/icons'
 import { Button, Badge, Input, Select, SearchSelectField, Modal, useToast, RowMenu, AdresseGroupe, AdresseInput, CodePostalInput, VilleInput } from '@/components/ui'
 import { formatDate, companyLabel } from '@/lib/utils'
 import {
@@ -11,6 +11,8 @@ import {
   updateCandidatEvaluationAction, uploadCandidatCvAction, deleteCandidatCvAction,
 } from './actions'
 import { EntretienCandidat } from './EntretienCandidat'
+import { CompteRenduTel } from '../poei/[id]/CompteRenduTel'
+import type { CompteRenduTel as CrTel } from '@/lib/compte-rendu-tel'
 import { PositionnementVivier } from './PositionnementVivier'
 import { etatsPositionnementsVivierAction, type EtatPositionnementVivier } from './positionnement-actions'
 import { DECISIONS, libelleContrat, totalEntretien, type ContexteEntretien } from '@/lib/entretien-candidat'
@@ -48,6 +50,8 @@ interface Candidat {
   apprenant_id: string | null
   /** Entretien de présélection téléphonique (lib/entretien-candidat, migration 171) */
   entretien?: any; entretien_le?: string | null
+  /** Compte rendu téléphonique dicté par l'organisme (migration 178) ; la POEI affiche le même */
+  compte_rendu_tel?: CrTel | null
   client?: { raison_sociale: string | null; nom_commercial?: string | null; sigle?: string | null; ville?: string | null } | null
   poei?: { numero: string | null; formation?: { intitule: string | null } | null; client?: { raison_sociale: string | null; nom_commercial?: string | null; sigle?: string | null; ville?: string | null } | null } | null
   poei_prevision?: { entreprise: string | null; date_debut_formation_prevue: string | null; client?: { raison_sociale: string | null; nom_commercial?: string | null; ville?: string | null } | null } | null
@@ -70,6 +74,16 @@ function PastilleEntretien({ c, onClick }: { c: Candidat; onClick: () => void })
   return (
     <button type="button" onClick={onClick} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${cls}`}>
       <PhoneCall className="h-3 w-3" /> Entretien {total}/{max}{d ? ` · ${d.label}` : ''}
+    </button>
+  )
+}
+/** Pastille du compte rendu téléphonique : dicté mais pas relu, ou enregistré */
+function PastilleCompteRendu({ c, onClick }: { c: Candidat; onClick: () => void }) {
+  const cr = c.compte_rendu_tel
+  if (!cr) return null
+  return (
+    <button type="button" onClick={onClick} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${cr.enregistreLe ? 'bg-brand-50 text-brand-700 hover:bg-brand-100' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'}`}>
+      <Mic className="h-3 w-3" /> {cr.enregistreLe ? 'Compte rendu d’appel' : 'Compte rendu à relire'}
     </button>
   )
 }
@@ -136,12 +150,14 @@ export function VivierList({ candidats, clients, poeis, previsions = [], embedde
   const [detailCand, setDetailCand] = useState<Candidat | null>(null)
   const [entretienCand, setEntretienCand] = useState<Candidat | null>(null)
   const [positionnementCand, setPositionnementCand] = useState<Candidat | null>(null)
+  const [appelCand, setAppelCand] = useState<Candidat | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   // Questionnaires de positionnement : chargés ici, pour ne dépendre d'aucune des deux pages qui affichent le vivier
+  const [auteur, setAuteur] = useState('')
   const [etats, setEtats] = useState<Record<string, EtatPositionnementVivier>>({})
   useEffect(() => {
     let actif = true
-    etatsPositionnementsVivierAction().then((r) => { if (actif && r.success && r.data) setEtats(r.data.etats) }).catch(() => {})
+    etatsPositionnementsVivierAction().then((r) => { if (actif && r.success && r.data) { setEtats(r.data.etats); setAuteur(r.data.auteur) } }).catch(() => {})
     return () => { actif = false }
   }, [candidats])
 
@@ -262,6 +278,7 @@ export function VivierList({ candidats, clients, poeis, previsions = [], embedde
                         </select>
                         <CvButton c={c} onDone={() => router.refresh()} />
                         <PastilleEntretien c={c} onClick={() => setEntretienCand(c)} />
+                        <PastilleCompteRendu c={c} onClick={() => setAppelCand(c)} />
                         <PastillePositionnement etat={etats[c.id]} onClick={() => setPositionnementCand(c)} />
                       </div>
                     </td>
@@ -293,6 +310,7 @@ export function VivierList({ candidats, clients, poeis, previsions = [], embedde
                     <td className="py-2.5 px-2">
                       <RowMenu items={[
                         { label: c.entretien ? 'Voir l’entretien' : 'Entretien téléphonique', icon: <PhoneCall className="h-4 w-4 text-surface-400" />, onClick: () => setEntretienCand(c) },
+                        { label: c.compte_rendu_tel?.enregistreLe ? 'Voir le compte rendu d’appel' : 'Compte rendu d’appel', icon: <Mic className="h-4 w-4 text-surface-400" />, onClick: () => setAppelCand(c) },
                         {
                           label: etats[c.id]?.statut === 'complete' ? 'Voir le positionnement' : etats[c.id] ? 'Suivi du questionnaire' : 'Envoyer le questionnaire',
                           icon: <Target className="h-4 w-4 text-surface-400" />,
@@ -324,6 +342,7 @@ export function VivierList({ candidats, clients, poeis, previsions = [], embedde
             c={detailCand}
             etat={etats[detailCand.id]}
             onPositionnement={() => { const cc = detailCand; setDetailCand(null); setPositionnementCand(cc) }}
+            onAppel={() => { const cc = detailCand; setDetailCand(null); setAppelCand(cc) }}
             onEntretien={() => { const cc = detailCand; setDetailCand(null); setEntretienCand(cc) }}
             onEdit={() => { const cc = detailCand; setDetailCand(null); setEditCand(cc) }}
             onValider={!detailCand.apprenant_id && detailCand.statut !== 'valide' ? () => { const cc = detailCand; setDetailCand(null); valider(cc) } : undefined}
@@ -333,6 +352,10 @@ export function VivierList({ candidats, clients, poeis, previsions = [], embedde
       <Modal isOpen={!!entretienCand} onClose={() => setEntretienCand(null)} title={entretienCand ? `Entretien · ${entretienCand.prenom} ${entretienCand.nom}` : ''} size="lg">
         {entretienCand && <EntretienCandidat candidat={entretienCand} contexte={contexteEntretien(entretienCand)} onDone={() => setEntretienCand(null)} />}
       </Modal>
+      {appelCand && (
+        <CompteRenduTel key={appelCand.id} candidatId={appelCand.id} nom={`${appelCand.prenom} ${appelCand.nom}`.trim()}
+          initial={appelCand.compte_rendu_tel || null} auteur={auteur} onClose={() => setAppelCand(null)} />
+      )}
       <Modal isOpen={!!positionnementCand} onClose={() => setPositionnementCand(null)}
         title={positionnementCand ? `Questionnaire de positionnement · ${positionnementCand.prenom} ${positionnementCand.nom}` : ''} size="lg">
         {positionnementCand && <PositionnementVivier vivierId={positionnementCand.id} onChange={() => router.refresh()} />}
@@ -411,7 +434,7 @@ function CvButton({ c, onDone }: { c: Candidat; onDone: () => void }) {
 }
 
 /** Vue complète (lecture seule) d'un candidat du vivier */
-function CandidatDetail({ c, etat, onEdit, onValider, onEntretien, onPositionnement }: { c: Candidat; etat?: EtatPositionnementVivier; onEdit: () => void; onValider?: () => void; onEntretien: () => void; onPositionnement: () => void }) {
+function CandidatDetail({ c, etat, onEdit, onValider, onEntretien, onAppel, onPositionnement }: { c: Candidat; etat?: EtatPositionnementVivier; onEdit: () => void; onValider?: () => void; onEntretien: () => void; onAppel: () => void; onPositionnement: () => void }) {
   const sm = statutMeta(c.statut)
   const adresse = [c.adresse, [c.code_postal, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')
   const cible = c.poei?.numero
@@ -477,6 +500,16 @@ function CandidatDetail({ c, etat, onEdit, onValider, onEntretien, onPositionnem
         })() : <p className="text-sm text-surface-500">Pas encore d’entretien téléphonique.</p>}
       </DSection>
 
+      <DSection title="Compte rendu téléphonique">
+        {c.compte_rendu_tel?.enregistreLe ? (
+          <>
+            <DRow label="Appel du" value={c.compte_rendu_tel.date ? formatDate(c.compte_rendu_tel.date, { day: 'numeric', month: 'long', year: 'numeric' }) : null} />
+            <DRow label="Mené par" value={c.compte_rendu_tel.menePar} />
+            <DRow label="Document" value={<a href={`/api/pdf/compte-rendu-tel/${c.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand-600 hover:underline"><FileDown className="h-4 w-4 shrink-0" />Télécharger le PDF</a>} />
+          </>
+        ) : <p className="text-sm text-surface-500">{c.compte_rendu_tel ? 'Dicté, à relire et à enregistrer.' : 'Pas encore de compte rendu.'}</p>}
+      </DSection>
+
       <DSection title="Questionnaire de positionnement">
         {etat ? (
           <>
@@ -502,6 +535,7 @@ function CandidatDetail({ c, etat, onEdit, onValider, onEntretien, onPositionnem
           {etat?.statut === 'complete' ? 'Voir le positionnement' : etat ? 'Suivi du questionnaire' : 'Envoyer le questionnaire'}
         </Button>
         <Button variant="secondary" onClick={onEntretien} icon={<PhoneCall className="h-4 w-4" />}>{c.entretien ? 'Voir l’entretien' : 'Faire l’entretien'}</Button>
+        <Button variant="secondary" onClick={onAppel} icon={<Mic className="h-4 w-4" />}>Compte rendu d’appel</Button>
         {onValider && <Button variant="secondary" onClick={onValider} icon={<CheckCircle2 className="h-4 w-4" />}>Valider (→ apprenant)</Button>}
         <Button onClick={onEdit} icon={<Pencil className="h-4 w-4" />}>Modifier</Button>
       </div>

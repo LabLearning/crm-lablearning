@@ -148,12 +148,26 @@ export async function deleteCandidatVivierAction(id: string): Promise<ActionResu
   await supabase.from('poei_positionnements').delete()
     .eq('vivier_candidat_id', id).is('candidat_id', null).eq('organization_id', session.organization.id)
 
+  // Compte rendu téléphonique : il reste sur la POEI d'un candidat inscrit, sinon ses audios partent avec la fiche
+  const { data: fiche } = await supabase.from('candidats_vivier').select('apprenant_id, poei_id, compte_rendu_tel')
+    .eq('id', id).eq('organization_id', session.organization.id).maybeSingle()
+  const cr = fiche?.compte_rendu_tel
+  let conserve = false
+  if (cr && fiche.apprenant_id && fiche.poei_id) {
+    const { data: gardes, error: e } = await supabase.from('poei_candidats').update({ compte_rendu_tel: cr })
+      .eq('organization_id', session.organization.id).eq('apprenant_id', fiche.apprenant_id).eq('poei_id', fiche.poei_id).select('id')
+    if (e) return { success: false, error: 'Le compte rendu téléphonique n’a pas pu être conservé, réessayez' }
+    conserve = !!gardes?.length
+  }
+
   const { error } = await supabase
     .from('candidats_vivier')
     .delete()
     .eq('id', id)
     .eq('organization_id', session.organization.id)
   if (error) return { success: false, error: 'Erreur lors de la suppression' }
+  const audios = conserve ? [] : ((cr?.dictees || []) as { path: string }[]).map((d) => d.path)
+  if (audios.length) await supabase.storage.from('documents').remove(audios)
   revalidatePath('/dashboard/vivier')
   return { success: true }
 }

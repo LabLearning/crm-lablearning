@@ -4,6 +4,7 @@ import { PoeiList } from './PoeiList'
 import type { Poei } from '@/lib/types/poei'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 120 // transcription des dictées du vivier
 
 export default async function PoeiPage() {
   const session = await getSession()

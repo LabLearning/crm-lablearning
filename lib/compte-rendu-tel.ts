@@ -1,6 +1,6 @@
 /**
- * Compte rendu téléphonique d'un candidat POEI (poei_candidats.compte_rendu_tel,
- * migration 177). L'organisme dicte ce qui s'est dit pendant l'appel ; la
+ * Compte rendu téléphonique d'un candidat, rangé sur sa fiche du vivier et repris
+ * par la POEI (lib/compte-rendu-tel-source, migrations 177 et 178). L'organisme dicte ce qui s'est dit pendant l'appel ; la
  * dictée est transcrite, rangée par rubrique, relue puis enregistrée. Le PDF ne
  * se génère qu'à partir d'un compte rendu enregistré.
  */

@@ -113,16 +113,18 @@ async function existant(supabase: any, orgId: string, cand: any) {
 }
 
 /** Pastilles de la liste : un résumé par candidat du vivier qui a reçu le questionnaire */
-export async function etatsPositionnementsVivierAction(): Promise<ActionResult<{ migration: boolean; etats: Record<string, EtatPositionnementVivier> }>> {
+export async function etatsPositionnementsVivierAction(): Promise<ActionResult<{ migration: boolean; etats: Record<string, EtatPositionnementVivier>; auteur: string }>> {
   const session = await autorise()
   if (!session) return { success: false, error: 'Accès non autorisé' }
+  // Proposé comme auteur du compte rendu téléphonique
+  const auteur = `${session.user.first_name || ''} ${session.user.last_name || ''}`.trim() || session.user.email
   const supabase = await createServiceRoleClient()
   const { data, error } = await supabase.from('poei_positionnements')
     .select('vivier_candidat_id, statut, envoye_le, complete_le, maitrise_globale, heures_preconisees, justes:resultats->justes, total:resultats->nbQuestions')
     .eq('organization_id', session.organization.id)
     .not('vivier_candidat_id', 'is', null)
   if (error) {
-    if (migrationAbsente(error)) return { success: true, data: { migration: false, etats: {} } }
+    if (migrationAbsente(error)) return { success: true, data: { migration: false, etats: {}, auteur } }
     return { success: false, error: 'Lecture impossible' }
   }
   const etats: Record<string, EtatPositionnementVivier> = {}
@@ -137,7 +139,7 @@ export async function etatsPositionnementsVivierAction(): Promise<ActionResult<{
       heures: p.heures_preconisees != null ? Number(p.heures_preconisees) : null,
     }
   }
-  return { success: true, data: { migration: true, etats } }
+  return { success: true, data: { migration: true, etats, auteur } }
 }
 
 /** Suivi d'un candidat : contexte, aperçu du mail avant envoi, résultat et envois passés. N'écrit rien. */
